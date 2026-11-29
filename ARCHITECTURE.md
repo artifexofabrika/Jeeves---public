@@ -21,6 +21,10 @@ Every folder under `modules/` contains `module.py` exposing a single instance na
 - `brief()` — one short clause for the morning briefing, or empty string. Must be true or absent,
   never aspirational.
 - `handle(text)` — optional. Return a reply string to claim the message, or `None` to let it pass.
+- `capture(text, reply)` — optional, called after every exchange. Store what is worth keeping and
+  return nothing. This is how "I have had a hell of a day, my back is acting up and the boss lost
+  his mind" reaches the health record without him filing anything. A module decides what is
+  signal; the core does not.
 
 `capabilities()` and `brief()` are the two methods that make the whole design worth having. The
 model's knowledge of itself, and its answer to "what have you got for me", are *derived from the
@@ -75,6 +79,8 @@ The app keeps running at every step. Each move is finished, tested on the board,
 the next begins.
 
 1. **Loader, `settings/`, `wellness/`** — identity works end to end, briefing has real data.
+   Next inside this step: move the add/retrieve handlers out of the core, and give `wellness/` a
+   `capture()` so a passing remark about a bad day is recorded without being filed by hand.
 2. **`datalake/`** — ingestion, retrieval, `/forget` family. The largest carve-up.
 3. **`email/`** and **`trading/`** — last, because M6 and M7 already schedule them for collapse.
    They move once, into their final shape.
