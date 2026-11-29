@@ -151,6 +151,11 @@ CGNAT test (M12).
 **2026-11-23 — Grounding contract accepted** as invariant I2, which obliges changes to `/chat` and
 forbids trading on unparsed model output.
 
+**2026-11-29 — I1 rescoped to records, not air-gapping.** A search the owner requests necessarily
+sends its query outward; what must never leave is his record or a query derived from it without his
+asking. The invariant now says so, and the self-knowledge block matches: records stay, requested
+searches go, and answers from outside are labelled as such.
+
 **2026-11-29 — Modular architecture adopted.** `ARCHITECTURE.md` defines the module contract:
 `id`, `label`, `register`, `capabilities`, `brief`, `handle`. Self-knowledge and the greeting brief
 are derived from loaded modules rather than hard-coded, so the model can neither claim a capability
