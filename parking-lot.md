@@ -30,6 +30,11 @@ starts", not "next month". Severity is a guess, not a promise: LOW means "no use
 | PL-19 | `jeeves-env` is shared with Client-Demo, which is serving on port 5000 | A dedicated venv is cleaner but a pip `torch` on aarch64 is the wrong wheel | When the board stops having to run both products | MED |
 | PL-20 | 355 pending OS updates, incl. 333 security | Not mid-milestone work, and a reboot would drop the running products | A maintenance window with the other services stopped | HIGH |
 | PL-21 | Add a syntax gate (one `compileall` line) to the push routine | The only reason the `else`-bug survived to a live board is that nothing checked | Next time the commit routine is touched | LOW |
+| PL-22 | Left-hand sidebar with module nav (stocks, crypto, health, email) | Owner wants it but not yet; the single-pane chat is the priority | After grounding work settles | LOW |
+| PL-23 | Voice quality: replies use the browser's built-in `speechSynthesis` voices | Zero dependencies and works offline, but the voice is generic | If it becomes the main way he uses it — a local piper/coqui voice would be better | LOW |
+| PL-24 | Whisper for voice *input* instead of OS dictation | He has working dictation already; Whisper needs a model server | When the 3B/7B serving question is settled | LOW |
+| PL-25 | Two remaining `get_or_create_collection(..., embedding_function=...)` call sites in `lake_utils.py` that can hit the same function-mismatch error | Only the wellness writer is patched; the others fail the same way when the persisted function differs | Next time lake writes fail with a `ValueError` | MED |
+| PL-26 | Wellness entries store the raw command text, prefix included ("add to wellness two eggs...") | Cosmetic, and it pollutes later search | Next touch of the wellness handler | LOW |
 
 **Not parked, deliberately:** the unauthenticated dashboard, the missing loss limit, the silent 8081
 failures and the three coexisting crypto paths are mission-critical and live in `PROJECT-DELTA.md`

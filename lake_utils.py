@@ -6,6 +6,20 @@ import config
 # LAKE_INDEX_PATH environment variable; config.py already declares it.
 DB_PATH = config.LAKE_INDEX_PATH
 
+
+def lake_collection(name="memory_lake", ef=None):
+    """Open a lake collection, tolerating an embedding-function mismatch.
+
+    Chroma persists the function a collection was created with and raises if a
+    different one is presented. Adopt whatever is persisted instead of failing
+    the write, so one careless creator cannot block every later writer.
+    """
+    client = chromadb.PersistentClient(path=DB_PATH)
+    try:
+        return client.get_or_create_collection(name=name, embedding_function=ef)
+    except ValueError:
+        return client.get_collection(name=name)
+
 STOPWORDS = {
     "a", "an", "the", "and", "or", "but", "in", "on", "at", "to", "for",
     "of", "with", "by", "from", "is", "are", "was", "were", "be", "been",
@@ -202,8 +216,7 @@ def store_wellness_entry(text):
     """Store a small text entry (e.g. meal, medication) directly into the memory lake."""
     import datetime, uuid
     ef = _make_ef()
-    client = chromadb.PersistentClient(path=DB_PATH)
-    collection = client.get_or_create_collection(name="memory_lake", embedding_function=ef)
+    collection = lake_collection("memory_lake", ef)
     # For short wellness notes, store as a single chunk
     chunk = text.strip()
     if not chunk:

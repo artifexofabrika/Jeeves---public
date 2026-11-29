@@ -20,6 +20,21 @@ TLS_ENABLED = os.getenv("JEEVES_TLS_ENABLED", "true").lower() == "true"
 TLS_CERT = os.path.expanduser(os.getenv("JEEVES_TLS_CERT", "~/ssl/cert.pem"))
 TLS_KEY = os.path.expanduser(os.getenv("JEEVES_TLS_KEY", "~/ssl/key.pem"))
 
+# --- What Jeeves actually is ---------------------------------------------
+# Injected into every answer so it cannot deny a capability it has, nor claim
+# one it lacks. Absence of records is not absence of the store.
+SELF_KNOWLEDGE = (
+    "Facts about yourself, to be used when the owner asks what you can do or what you hold:\n"
+    "- You keep his own records locally: wellness entries (food, symptoms, mood, medication, sleep), "
+    "conversation summaries, any documents he has ingested, and a personal fact graph (name, how he "
+    "prefers to be addressed, projects, health notes).\n"
+    "- He adds wellness entries by typing 'add to wellness ...' and asks for them with 'for wellness ...'.\n"
+    "- Everything stays on his own hardware. You have no cloud, no account, no telemetry.\n"
+    "- You have no calendar, no email sending, no weather, no web access unless he has switched it on.\n"
+    "- If you hold no records on a topic, say there are none recorded yet and how one is added. "
+    "Never say you do not record or keep that kind of information."
+)
+
 # --- Access control ------------------------------------------------------
 # Single-user password gate. Required whenever the app is bound to anything
 # other than loopback; the start block refuses to run exposed without it.
@@ -42,6 +57,22 @@ def _load_secret():
     return s
 
 app.secret_key = _load_secret()
+
+
+def _store_counts():
+    """What is actually in the local store, so 'do you hold X' is answered from data."""
+    counts = {"wellness": 0, "memory": 0}
+    try:
+        col = lake_utils.lake_collection("memory_lake")
+        counts["memory"] = col.count()
+        try:
+            got = col.get(where={"filename": "wellness_log.txt"})
+            counts["wellness"] = len(got.get("ids") or [])
+        except Exception:
+            pass
+    except Exception:
+        pass
+    return counts
 
 LOGIN_HTML = """<!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8">
@@ -143,10 +174,12 @@ HTML_TEMPLATE = """<!DOCTYPE html>
   input[type=text]:focus { outline:none; border-color:var(--accent); }
   button { background:var(--accent); color:#16161a; border:none; border-radius:10px; padding:0 18px; font-size:15px; font-weight:600; cursor:pointer; }
   button:disabled { opacity:.45; cursor:default; }
+  #spk { background:transparent; border:1px solid #33333c; color:var(--ink); padding:3px 9px; font-size:14px; font-weight:400; border-radius:8px; cursor:pointer; margin-left:10px; }
+  #spk.off { opacity:.4; }
 </style>
 </head>
 <body>
-<header><span class="name">Jeeves</span><span class="state" id="state">ready</span></header>
+<header><span class="name">Jeeves</span><button id="spk" title="Speak replies">&#128266;</button><span class="state" id="state">ready</span></header>
 <div id="log"><div class="wrap" id="wrap">
   <div class="m jeeves"><div class="b">Good day, sir.</div></div>
 </div></div>
@@ -162,6 +195,23 @@ var wrap = document.getElementById("wrap");
 var q = document.getElementById("q");
 var send = document.getElementById("send");
 var state = document.getElementById("state");
+var spk = document.getElementById("spk");
+var speakOn = true;
+
+spk.addEventListener("click", function () {
+  speakOn = !speakOn;
+  spk.className = speakOn ? "" : "off";
+  if (!speakOn && window.speechSynthesis) window.speechSynthesis.cancel();
+});
+
+function say(text) {
+  if (!speakOn || !window.speechSynthesis || !text) return;
+  window.speechSynthesis.cancel();
+  var u = new SpeechSynthesisUtterance(text);
+  u.rate = 1.0;
+  u.pitch = 1.0;
+  window.speechSynthesis.speak(u);
+}
 
 function add(cls, text) {
   var m = document.createElement("div");
@@ -191,6 +241,7 @@ document.getElementById("f").addEventListener("submit", function (e) {
   }).then(function (r) { return r.json(); })
     .then(function (d) {
       pending.textContent = d.reply || "(no reply)";
+      say(d.reply);
     })
     .catch(function (err) {
       pending.textContent = "Connection error: " + err;
@@ -241,6 +292,34 @@ def chat():
         reply = handle_command(user_msg)
         lake_utils.store_raw_message(user_msg)
         return jsonify({'reply': reply})
+
+    # ---- Questions about what is held -----------------------------------
+    # Answer from the store itself. The model must not adjudicate whether
+    # Jeeves keeps health records; the collection count does.
+    if ("add to wellness" not in lower_msg) and any(
+            k in lower_msg for k in ("health data", "wellness", "food intake",
+                                     "what do you record", "do you record",
+                                     "what data do you have", "do you have any")):
+        counts = _store_counts()
+        if counts["wellness"] == 0:
+            return jsonify({'reply': (
+                "I do keep wellness entries, sir — food, symptoms, mood, medication and sleep — "
+                "stored on this machine and sent nowhere. There are none recorded yet. "
+                "Say something like \u201cadd to wellness two eggs and coffee\u201d and the record begins there."
+            )})
+        try:
+            col = lake_utils.lake_collection("memory_lake")
+            got = col.get(where={"filename": "wellness_log.txt"}, limit=3)
+            recent = [d for d in (got.get("documents") or []) if d][-3:]
+        except Exception:
+            recent = []
+        n = counts["wellness"]
+        noun = "entry" if n == 1 else "entries"
+        tail = (" The most recent: " + " | ".join(recent) + ".") if recent else ""
+        return jsonify({'reply': (
+            f"I hold {n} wellness {noun}, sir, stored locally and sent nowhere.{tail} "
+            "Ask \u201cfor wellness \u2026\u201d with a specific question and I will search them."
+        )})
 
     # ---- Wellness logging ----
     if 'add to wellness' in lower_msg:
@@ -387,7 +466,9 @@ def chat():
     # No else branch: the graph summary is added only for personal queries.
 
     if all_context:
-        user_msg = f"Using ONLY the information provided below, answer the user's question. If the information does not contain the answer, say so. Keep the reply warm and conversational.\n\n{all_context}\n\nUser question: {user_msg}"
+        user_msg = f"{SELF_KNOWLEDGE}\n\nUsing ONLY the information provided below, answer the user's question. If the information does not contain the answer, say so. Keep the reply warm and conversational.\n\n{all_context}\n\nUser question: {user_msg}"
+    else:
+        user_msg = f"{SELF_KNOWLEDGE}\n\nYou hold no records relevant to this question. Answer in one or two sentences: say plainly that you have nothing recorded on it yet, and if it is the kind of thing you do keep, mention how he can add it. Do not invent content and do not claim you lack the capability.\n\nUser question: {user_msg}"
 
     reply = ask_llm(user_msg)
 
