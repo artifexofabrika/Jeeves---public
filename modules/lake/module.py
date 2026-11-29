@@ -65,16 +65,17 @@ def _client():
 
 
 def inventory():
-    """[(collection, count)] from Chroma, or empty on failure."""
+    """[(collection, count)] from Chroma, [] when empty, None if unreadable."""
     rows = []
     try:
-        for coll in _client().list_collections():
-            try:
-                rows.append((coll.name, coll.count()))
-            except Exception:
-                rows.append((coll.name, 0))
+        collections = _client().list_collections()
     except Exception:
-        pass
+        return None
+    for coll in collections:
+        try:
+            rows.append((coll.name, coll.count()))
+        except Exception:
+            rows.append((coll.name, 0))
     return rows
 
 
@@ -95,8 +96,9 @@ def sources():
 
 
 def ingested_total():
-    """Chunks that came from ingestion rather than conversation."""
-    skip = {"chat_summary", "chat", "raw_message", "wellness_log.txt", "conversation"}
+    """Chunks that came from ingestion rather than conversation or logging."""
+    skip = {"chat_summary", "chat", "chat_log.txt", "raw_message", "conversation",
+            "wellness_log", "wellness_log.txt"}
     total = 0
     for name, n in sources():
         if name not in skip:
@@ -170,7 +172,7 @@ class DataLake(Module):
 
     def capabilities(self):
         rows = inventory()
-        total = sum(n for _, n in rows)
+        total = sum(n for _, n in rows) if rows else 0
         docs = ingested_total()
         if total == 0:
             return ("a private knowledge lake on this machine. It is currently empty \u2014 no records "
@@ -193,8 +195,11 @@ class DataLake(Module):
                                       "have", "tell me", "show me", "list")):
             return None
         rows = inventory()
-        if not rows:
+        if rows is None:
             return "The lake is unreachable, sir \u2014 I cannot read it at all."
+        if not rows:
+            return ("The lake is empty, sir. Nothing has been ingested yet; the add page is at "
+                    "/lake, and it takes pasted text, PDF, DOCX, markdown or plain text.")
         lines = [f"{name}: {n} records" for name, n in rows]
         total = sum(n for _, n in rows)
         src = sources()

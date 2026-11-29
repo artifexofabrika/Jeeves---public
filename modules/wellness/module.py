@@ -7,6 +7,20 @@ import datetime
 
 from modules import Module
 
+# Words that mean "this is about my body or my head". Deliberately narrow:
+# capturing everything would bury the signal and store small talk forever.
+SIGNALS = (
+    "stress", "stressed", "exhausted", "tired", "sleep", "insomnia", "woke",
+    "pain", "ache", "headache", "migraine", "back", "knee", "shoulder", "hip",
+    "mood", "anxious", "anxiety", "depress", "sad", "angry", "frustrat", "overwhelm",
+    "ate", "eating", "breakfast", "lunch", "dinner", "meal", "snack", "coffee",
+    "drank", "water", "alcohol", "beer", "wine",
+    "medication", "medicine", "pill", "dose", "mg", "supplement", "vitamin",
+    "doctor", "clinic", "appointment", "sick", "nausea", "dizzy", "fever", "cough",
+    "workout", "exercise", "walked", "ran", "gym", "lifted", "weight", "pounds",
+    "blood pressure", "glucose", "sugar", "cholesterol",
+)
+
 
 def _col():
     import lake_utils
@@ -42,6 +56,30 @@ class Wellness(Module):
             return f"{total} wellness {'entry' if total == 1 else 'entries'} on file, none logged today."
         return (f"{total} wellness {'entry' if total == 1 else 'entries'} on file, "
                 f"{today} logged today.")
+
+    def capture(self, text, reply):
+        """Record a passing remark that carries health signal.
+
+        Called after every exchange by the core. Explicit 'add to wellness'
+        messages are already stored by their own handler, so they are skipped
+        here to avoid double entries.
+        """
+        low = (text or "").lower()
+        if "add to wellness" in low:
+            return
+        if len(text.strip()) < 15:
+            return
+        if not any(s in low for s in SIGNALS):
+            return
+        try:
+            import re
+            import lake_utils
+            clean = re.sub(r"^\s*(jeeves|hey|hi|well|so|and)\b[,\s]+", "", text.strip(),
+                           flags=re.IGNORECASE)
+            stamp = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
+            lake_utils.store_wellness_entry(f"{stamp}: {clean}")
+        except Exception:
+            pass
 
 
 MODULE = Wellness()

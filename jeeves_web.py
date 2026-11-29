@@ -85,6 +85,26 @@ for _m in MODULES:
         print(f"module '{getattr(_m, 'id', '?')}' failed to register: {_e}")
 
 
+def capture_exchange(text, reply):
+    """Offer the exchange to every module that captures, off the reply path."""
+    import threading
+
+    def run():
+        for m in MODULES:
+            fn = getattr(m, "capture", None)
+            if not callable(fn):
+                continue
+            try:
+                fn(text, reply)
+            except Exception as exc:  # noqa: BLE001
+                print(f"module '{getattr(m, 'id', '?')}' capture failed: {exc}")
+
+    try:
+        threading.Thread(target=run, daemon=True).start()
+    except Exception:
+        run()
+
+
 def identity_line():
     """The name it must use for itself and for him, in every prompt."""
     try:
@@ -527,6 +547,7 @@ def chat():
         extra = self_knowledge() if asks_self else identity_line()
         prompt = f"System: {persona}\n\n{guard}\n\n{extra}\n\nUser: {user_msg}"
         reply = ask_llm(prompt)
+        capture_exchange(user_msg, reply)
         lake_utils.store_raw_message(user_msg)
         return jsonify({'reply': reply})
 
@@ -598,6 +619,7 @@ def chat():
         user_msg = f"{self_knowledge()}\n\nYou hold no records relevant to this question. Answer in one or two sentences: say plainly that you have nothing recorded on it yet, and if it is the kind of thing you do keep, mention how he can add it. Do not invent content and do not claim you lack the capability.\n\nUser question: {user_msg}"
 
     reply = ask_llm(user_msg)
+    capture_exchange(user_msg, reply)
 
     # Summarise and store
     try:
