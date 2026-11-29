@@ -1,15 +1,21 @@
 [Unit]
 Description=Jeeves Web Interface
-After=network.target llama-server.service
-Wants=llama-server.service
+After=network-online.target
+Wants=network-online.target
 
 [Service]
 Type=simple
-User=drinrin
-WorkingDirectory=/home/drinrin
-ExecStart=/usr/bin/python3 /home/drinrin/jeeves_web.py
+User=jeeves
+Group=jeeves
+WorkingDirectory=/home/jeeves/jeeves
+EnvironmentFile=-/home/jeeves/.env
+Environment=PYTHONUNBUFFERED=1
+
+# Interpreter is the shared venv; see PARKING-LOT PL-19 before changing this.
+ExecStart=/home/jeeves/jeeves-env/bin/python3 /home/jeeves/jeeves/jeeves_web.py
+
 Restart=on-failure
-RestartSec=10
+RestartSec=5
 
 [Install]
 WantedBy=multi-user.target
