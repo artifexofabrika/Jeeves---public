@@ -64,7 +64,7 @@ def _exact_term_search(term, collection, n=5):
     except Exception:
         return []
 
-def query_lake(query, n=3, semantic_weight=0.5, threshold=0.6):
+def query_lake_legacy(query, n=3, semantic_weight=0.5, threshold=0.6):
     ef = _make_ef()
     client = chromadb.PersistentClient(path=DB_PATH)
     collection = client.get_or_create_collection(name="memory_lake", embedding_function=ef)
@@ -295,3 +295,20 @@ def add_chunk(chunk_id, text, metadata=None):
         documents=[text],
         metadatas=[metadata or {}]
     )
+
+
+def query_lake(query, n=3, semantic_weight=0.5, threshold=0.6):
+    """Hybrid retrieval: semantic plus keyword, fused by rank.
+
+    Keeps the old signature so every caller is unchanged, but the ranking is
+    now the ARKIV approach: keyword overlap recovers the proper nouns, figures
+    and dates that embeddings smooth away.
+    """
+    try:
+        from modules.lake import retrieve as _hybrid
+        hits = _hybrid.retrieve(query, top_k=max(n, 3))
+        docs = [h["doc"] for h in hits][:max(n, 1)]
+        score = hits[0]["score"] if hits else 0.0
+        return docs, score
+    except Exception:
+        return [], 0.0

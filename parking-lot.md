@@ -35,6 +35,8 @@ starts", not "next month". Severity is a guess, not a promise: LOW means "no use
 | PL-24 | Whisper for voice *input* instead of OS dictation | He has working dictation already; Whisper needs a model server | When the 3B/7B serving question is settled | LOW |
 | PL-25 | Two remaining `get_or_create_collection(..., embedding_function=...)` call sites in `lake_utils.py` that can hit the same function-mismatch error | Only the wellness writer is patched; the others fail the same way when the persisted function differs | Next time lake writes fail with a `ValueError` | MED |
 | PL-26 | Wellness entries store the raw command text, prefix included ("add to wellness two eggs...") | Cosmetic, and it pollutes later search | Next touch of the wellness handler | LOW |
+| PL-27 | Lake ingest failures surface only as a redirect message (a `NameError` hid inside it for one cycle) | Caught only because the ingest was tested end to end | Next touch of the lake route: log the traceback | MED |
+| PL-28 | Existing lake content was chunked by the old character splitter, so it has no heading prefixes and retrieval quality is capped | Re-ingesting would improve it, but the source documents must be found first | When the documents behind `Demo_Labeler_Manual.txt` and `midwest_precision.txt` are located | MED |
 
 **Not parked, deliberately:** the unauthenticated dashboard, the missing loss limit, the silent 8081
 failures and the three coexisting crypto paths are mission-critical and live in `PROJECT-DELTA.md`

@@ -74,6 +74,7 @@ server running alongside the first.
 | M14 | Modular tree with identity settings | **ACTIVE** | `modules/` loader plus `settings`, `wellness` and `lake` modules live; greeting returns pleasantry + module brief; `/call me`, `/your name`, `/brief` work; identity in `~/.jeeves/settings.json`. Remaining: move wellness handlers, then `datalake/` internals |
 | M15 | Data lake module with honest inventory and ingest | **MET** | `/lake` page lists collection counts and real sources with a paste-ingest form; "what is in the data lake" answers from Chroma (68 records, sources named); internet-search questions answer from `WEB_SEARCH_ENABLED` |
 | M16 | Web search restored and labelled | **MET** | `ddgs` 9.16.1 installed; `WEB_SEARCH_ENABLED=true` in `~/.env`; explicit trigger (`/search …`, `search …`, `look up …`) returns real DuckDuckGo results prefixed "From the web, not your records". No key required; Brave remains optional |
+| M17 | ARKIV-grade ingestion and hybrid retrieval | **MET** | `modules/lake/chunking.py` is the token-based, heading-aware splitter ported from ARKIV; `modules/lake/retrieve.py` fuses semantic and keyword rankings (RRF). `query_lake` keeps its signature and returns hybrid results. Verified end to end: two chunks ingested from a bloodwork memo, then asked "what was my fasting glucose" → 104 mg/dL on 2026-03-14 |
 
 ### M2 — boot and measurement checklist
 

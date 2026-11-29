@@ -127,9 +127,22 @@ class DataLake(Module):
             if len(text) > 60000:
                 text = text[:60000]
             try:
-                import lake_ingest as ingest
-                n = ingest.ingest_text(text, source)
-                return redirect(f"/lake?msg=Ingested+{n}+chunks+from+{source}.")
+                from modules.lake import chunking as _chunking
+                import datetime as _dt
+                import uuid as _uuid
+                import lake_utils
+                col = lake_utils.lake_collection("memory_lake")
+                pieces = _chunking.chunk_text(text)
+                ids, docs, metas = [], [], []
+                for i, piece in enumerate(pieces):
+                    ids.append(f"{source}_{_uuid.uuid4().hex[:8]}")
+                    docs.append(piece)
+                    metas.append({"source": source, "chunk_id": i,
+                                  "date": _dt.datetime.now().isoformat(),
+                                  "tags": ""})
+                if ids:
+                    col.add(ids=ids, documents=docs, metadatas=metas)
+                return redirect(f"/lake?msg=Ingested+{len(ids)}+chunks+from+{source}.")
             except Exception as exc:  # noqa: BLE001
                 return redirect(f"/lake?msg=Ingest+failed:+{type(exc).__name__}")
 
