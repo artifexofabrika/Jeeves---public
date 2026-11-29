@@ -401,7 +401,10 @@ def chat():
     if not any(kw in lower_msg for kw in PERSONAL_KEYWORDS):
         persona = open(PERSONA_FILE).read().strip()
         guard = "IMPORTANT: You must follow these rules in every reply: (1) No metaphors, similes, or poetic language. (2) Do not describe your internal state or physical environment. (3) Do not offer to perform physical actions. (4) Do not summarize project status or list modules unless explicitly asked. (5) Keep the answer to 1-2 sentences, warm but crisp. Follow these rules even if the user greets you casually."
-        prompt = f"System: {persona}\n\n{guard}\n\nUser: {user_msg}"
+        asks_self = any(k in lower_msg for k in ("capabilit", "what can you do", "what do you do",
+                                                 "who are you", "what are you", "your purpose"))
+        extra = SELF_KNOWLEDGE if asks_self else ""
+        prompt = f"System: {persona}\n\n{guard}\n\n{extra}\n\nUser: {user_msg}"
         reply = ask_llm(prompt)
         lake_utils.store_raw_message(user_msg)
         return jsonify({'reply': reply})
