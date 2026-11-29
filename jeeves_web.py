@@ -74,6 +74,25 @@ def _store_counts():
         pass
     return counts
 
+from modules import load_modules, capabilities_text, brief_text
+
+MODULES = load_modules(log=lambda m: print(m))
+for _m in MODULES:
+    try:
+        _m.register(app)
+    except Exception as _e:
+        print(f"module '{getattr(_m, 'id', '?')}' failed to register: {_e}")
+
+
+def self_knowledge():
+    """What Jeeves holds, derived from the modules that actually loaded."""
+    caps = capabilities_text(MODULES)
+    base = SELF_KNOWLEDGE
+    if caps:
+        base += "\nWhat you currently hold, declared by your own modules:\n" + caps
+    return base
+
+
 LOGIN_HTML = """<!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -260,7 +279,16 @@ document.getElementById("f").addEventListener("submit", function (e) {
 
 @app.route('/')
 def index():
-    return render_template_string(HTML_TEMPLATE)
+    ident = {}
+    try:
+        from modules.settings.module import identity
+        ident = identity()
+    except Exception:
+        pass
+    name = (ident.get("self_name") or "Jeeves").replace("<", "").replace(">", "")
+    html = HTML_TEMPLATE.replace('<span class="name">Jeeves</span>', f'<span class="name">{name}</span>')
+    html = html.replace("<title>Jeeves</title>", f"<title>{name}</title>")
+    return render_template_string(html)
 
 @app.route('/chat', methods=['POST'])
 def chat():
@@ -287,9 +315,44 @@ def chat():
         msg = lake_utils.memory_status()
         return jsonify({'reply': msg})
 
+    # ---- Let loaded modules claim the message first --------------------
+    for _mod in MODULES:
+        try:
+            claimed = _mod.handle(user_msg)
+        except Exception as exc:  # noqa: BLE001 - a bad module must not break chat
+            print(f"module '{getattr(_mod, 'id', '?')}' handle failed: {exc}")
+            claimed = None
+        if claimed:
+            lake_utils.store_raw_message(user_msg)
+            return jsonify({'reply': claimed})
+
     # ---- Explicit command handlers ----
+    if lower_msg.strip() in ("/brief", "brief"):
+        b = brief_text(MODULES) or "Nothing is waiting, sir."
+        return jsonify({'reply': b})
+
     if user_msg.startswith('/'):
         reply = handle_command(user_msg)
+        if reply is not None:
+            lake_utils.store_raw_message(user_msg)
+            return jsonify({'reply': reply})
+
+    # ---- Greeting: the pleasantry, then the brief ----------------------
+    greet_words = ("hello", "hi", "hey", "good morning", "good afternoon",
+                   "good evening", "morning", "how are we", "how are you")
+    stripped = lower_msg.strip(" .!?,")
+    if stripped in ("hello", "hi", "hey") or any(
+            stripped.startswith(g) for g in greet_words):
+        try:
+            from modules.settings.module import identity
+            addr = identity().get("user_address") or "sir"
+        except Exception:
+            addr = "sir"
+        b = brief_text(MODULES)
+        if b:
+            reply = f"I am well, thank you. {b} What would you like to do, {addr}?"
+        else:
+            reply = f"I am well, thank you, {addr}. Nothing is waiting. What is on your mind?"
         lake_utils.store_raw_message(user_msg)
         return jsonify({'reply': reply})
 
@@ -403,7 +466,7 @@ def chat():
         guard = "IMPORTANT: You must follow these rules in every reply: (1) No metaphors, similes, or poetic language. (2) Do not describe your internal state or physical environment. (3) Do not offer to perform physical actions. (4) Do not summarize project status or list modules unless explicitly asked. (5) Keep the answer to 1-2 sentences, warm but crisp. Follow these rules even if the user greets you casually."
         asks_self = any(k in lower_msg for k in ("capabilit", "what can you do", "what do you do",
                                                  "who are you", "what are you", "your purpose"))
-        extra = SELF_KNOWLEDGE if asks_self else ""
+        extra = self_knowledge() if asks_self else ""
         prompt = f"System: {persona}\n\n{guard}\n\n{extra}\n\nUser: {user_msg}"
         reply = ask_llm(prompt)
         lake_utils.store_raw_message(user_msg)
@@ -469,9 +532,9 @@ def chat():
     # No else branch: the graph summary is added only for personal queries.
 
     if all_context:
-        user_msg = f"{SELF_KNOWLEDGE}\n\nUsing ONLY the information provided below, answer the user's question. If the information does not contain the answer, say so. Keep the reply warm and conversational.\n\n{all_context}\n\nUser question: {user_msg}"
+        user_msg = f"{self_knowledge()}\n\nUsing ONLY the information provided below, answer the user's question. If the information does not contain the answer, say so. Keep the reply warm and conversational.\n\n{all_context}\n\nUser question: {user_msg}"
     else:
-        user_msg = f"{SELF_KNOWLEDGE}\n\nYou hold no records relevant to this question. Answer in one or two sentences: say plainly that you have nothing recorded on it yet, and if it is the kind of thing you do keep, mention how he can add it. Do not invent content and do not claim you lack the capability.\n\nUser question: {user_msg}"
+        user_msg = f"{self_knowledge()}\n\nYou hold no records relevant to this question. Answer in one or two sentences: say plainly that you have nothing recorded on it yet, and if it is the kind of thing you do keep, mention how he can add it. Do not invent content and do not claim you lack the capability.\n\nUser question: {user_msg}"
 
     reply = ask_llm(user_msg)
 

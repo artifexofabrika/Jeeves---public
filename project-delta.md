@@ -71,6 +71,7 @@ server running alongside the first.
 | M11 | 14B on AGX 32GB | OUT OF SCOPE | Launch does not require it |
 | M12 | VPN substrate decision | **BLOCKED** | Needs one fact: does the ISP provide a public IPv4, or is it CGNAT? |
 | M13 | Systemd units match the board and are installed | **BLOCKED** | All three `.service` files say `User=drinrin` / `/home/drinrin`; the board runs as `jeeves` / `/home/jeeves`. Files can be corrected without privilege; `systemctl enable` needs sudo |
+| M14 | Modular tree with identity settings | **ACTIVE** | `modules/` loader plus `settings` and `wellness` modules live; greeting returns pleasantry + module brief; `/call me`, `/your name`, `/brief` work; identity in `~/.jeeves/settings.json`. Remaining: move wellness handlers, then `datalake/` |
 
 ### M2 — boot and measurement checklist
 
@@ -147,6 +148,12 @@ CGNAT test (M12).
 
 **2026-11-23 — Grounding contract accepted** as invariant I2, which obliges changes to `/chat` and
 forbids trading on unparsed model output.
+
+**2026-11-29 — Modular architecture adopted.** `ARCHITECTURE.md` defines the module contract:
+`id`, `label`, `register`, `capabilities`, `brief`, `handle`. Self-knowledge and the greeting brief
+are derived from loaded modules rather than hard-coded, so the model can neither claim a capability
+that does not exist nor deny one that does. Core keeps only the app factory, auth, prompt assembly
+and the UI shell. Migration is incremental, with the app running at every step.
 
 **2026-11-23 — Naming convention adopted.** `jeeves_<domain>_<role>.py`, underscores, because hyphens
 break imports. New files conform immediately; survivors are renamed when next opened; files pending
