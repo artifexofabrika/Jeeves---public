@@ -375,7 +375,33 @@ def chat():
         lake_utils.store_raw_message(user_msg)
         return jsonify({'reply': reply})
 
-    # ---- Questions about what is held -----------------------------------
+    # ---- Explicit web search ------------------------------------------
+    # Labelled as web, never blended into the record. Invariant I2.
+    for _pfx in ("/search ", "search ", "look up ", "google "):
+        if lower_msg.startswith(_pfx):
+            query = user_msg[len(_pfx):].strip()
+            if not query:
+                return jsonify({'reply': "What shall I search for, sir?"})
+            if os.getenv("WEB_SEARCH_ENABLED", "false").lower() != "true":
+                return jsonify({'reply': (
+                    "Search is switched off, sir. Set WEB_SEARCH_ENABLED=true in ~/.env "
+                    "and restart the service if you want me to look outside the house."
+                )})
+            try:
+                hits = web_search.search(query, max_results=3, daily_limit=50)
+            except Exception as exc:  # noqa: BLE001
+                return jsonify({'reply': f"Search failed: {type(exc).__name__}."})
+            if not hits:
+                return jsonify({'reply': (
+                    "The search returned nothing, sir. That may be the network or the provider "
+                    "refusing the query; nothing from your records was involved."
+                )})
+            lines = ["From the web, not your records:"]
+            for i, hit in enumerate(hits, 1):
+                lines.append(f"{i}. {hit.get('title', '')} \u2014 {hit.get('snippet', '')[:200]}")
+            return jsonify({'reply': "\n".join(lines)})
+
+
     # Answer from the store itself. The model must not adjudicate whether
     # Jeeves keeps health records; the collection count does.
     if any(k in lower_msg for k in ("internet", "web search", "online", "google", "search the web")):

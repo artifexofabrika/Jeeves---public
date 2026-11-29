@@ -70,9 +70,10 @@ server running alongside the first.
 | M10 | NX 16GB and 7B validation | DEFERRED | Commercial decision; arithmetic in audit §2 |
 | M11 | 14B on AGX 32GB | OUT OF SCOPE | Launch does not require it |
 | M12 | VPN substrate decision | **BLOCKED** | Needs one fact: does the ISP provide a public IPv4, or is it CGNAT? |
-| M13 | Systemd units match the board and are installed | **BLOCKED** | All three `.service` files say `User=drinrin` / `/home/drinrin`; the board runs as `jeeves` / `/home/jeeves`. Files can be corrected without privilege; `systemctl enable` needs sudo |
+| M13 | Systemd units match the board and are installed | **MET** | `jeeves-web.service` rewritten for `User=jeeves`, `WorkingDirectory=/home/jeeves/jeeves`, venv interpreter, `EnvironmentFile=-/home/jeeves/.env`. Installed at 16:53, `enabled`, and verified by `kill -9` on the main PID: systemd restarted it (109899 → 109943), state `active` |
 | M14 | Modular tree with identity settings | **ACTIVE** | `modules/` loader plus `settings`, `wellness` and `lake` modules live; greeting returns pleasantry + module brief; `/call me`, `/your name`, `/brief` work; identity in `~/.jeeves/settings.json`. Remaining: move wellness handlers, then `datalake/` internals |
 | M15 | Data lake module with honest inventory and ingest | **MET** | `/lake` page lists collection counts and real sources with a paste-ingest form; "what is in the data lake" answers from Chroma (68 records, sources named); internet-search questions answer from `WEB_SEARCH_ENABLED` |
+| M16 | Web search restored and labelled | **MET** | `ddgs` 9.16.1 installed; `WEB_SEARCH_ENABLED=true` in `~/.env`; explicit trigger (`/search …`, `search …`, `look up …`) returns real DuckDuckGo results prefixed "From the web, not your records". No key required; Brave remains optional |
 
 ### M2 — boot and measurement checklist
 
