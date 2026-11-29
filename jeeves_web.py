@@ -20,6 +20,84 @@ TLS_ENABLED = os.getenv("JEEVES_TLS_ENABLED", "true").lower() == "true"
 TLS_CERT = os.path.expanduser(os.getenv("JEEVES_TLS_CERT", "~/ssl/cert.pem"))
 TLS_KEY = os.path.expanduser(os.getenv("JEEVES_TLS_KEY", "~/ssl/key.pem"))
 
+# --- Access control ------------------------------------------------------
+# Single-user password gate. Required whenever the app is bound to anything
+# other than loopback; the start block refuses to run exposed without it.
+import hmac, secrets
+from flask import session, redirect, url_for
+
+PASSWORD = os.getenv("JEEVES_PASSWORD", "")
+_SECRET_FILE = os.path.expanduser("~/.jeeves_secret")
+
+def _load_secret():
+    if os.getenv("JEEVES_SECRET"):
+        return os.getenv("JEEVES_SECRET")
+    if os.path.exists(_SECRET_FILE):
+        with open(_SECRET_FILE) as f:
+            return f.read().strip()
+    s = secrets.token_hex(32)
+    fd = os.open(_SECRET_FILE, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        f.write(s)
+    return s
+
+app.secret_key = _load_secret()
+
+LOGIN_HTML = """<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Jeeves</title>
+<style>
+ body { background:#16161a; color:#e8e6e1; font-family:"Segoe UI",system-ui,sans-serif;
+        display:flex; align-items:center; justify-content:center; height:100vh; margin:0; }
+ form { background:#1e1e24; border:1px solid #2c2c34; border-radius:14px; padding:26px 24px; width:300px; }
+ h1 { color:#c0a878; font-size:18px; margin:0 0 4px; font-weight:600; }
+ p  { color:#8d8a84; font-size:13px; margin:0 0 16px; }
+ input { width:100%; box-sizing:border-box; background:#232329; border:1px solid #33333c; color:#e8e6e1;
+         border-radius:9px; padding:11px 12px; font-size:15px; margin-bottom:12px; }
+ button { width:100%; background:#c0a878; color:#16161a; border:none; border-radius:9px;
+          padding:11px; font-size:15px; font-weight:600; cursor:pointer; }
+ .err { color:#f0c7c9; font-size:13px; min-height:18px; margin-bottom:6px; }
+</style></head><body>
+<form method="post" action="/login">
+  <h1>Jeeves</h1>
+  <p>Private. Password required.</p>
+  <div class="err">{{ error }}</div>
+  <input type="password" name="password" autofocus autocomplete="current-password" placeholder="Password">
+  <button type="submit">Enter</button>
+</form>
+</body></html>"""
+
+@app.before_request
+def _require_login():
+    if request.path in ("/login", "/favicon.png"):
+        return None
+    if session.get("ok"):
+        return None
+    if request.path.startswith("/api") or request.is_json:
+        return jsonify({"reply": "Session expired. Reload and sign in, sir."}), 401
+    return redirect(url_for("login"))
+
+@app.route("/login", methods=["GET", "POST"])
+def login():
+    error = ""
+    if request.method == "POST":
+        supplied = request.form.get("password", "")
+        if not PASSWORD:
+            error = "No password is set on the server."
+        elif hmac.compare_digest(supplied, PASSWORD):
+            session["ok"] = True
+            session.permanent = True
+            return redirect(url_for("index"))
+        else:
+            error = "Incorrect password."
+    return render_template_string(LOGIN_HTML, error=error)
+
+@app.route("/logout")
+def logout():
+    session.clear()
+    return redirect(url_for("login"))
+
 if not os.path.exists(PERSONA_FILE):
     with open(PERSONA_FILE, 'w') as pf:
         pf.write('You are a helpful AI assistant. Answer questions clearly and concisely.')
@@ -40,330 +118,94 @@ def get_lake_last_search(query="good service"):
 HTML_TEMPLATE = """<!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Jeeves - Personal AI Valet</title>
-    <link rel="icon" type="image/png" href="/favicon.png">
-    <link rel="icon" type="image/png" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADQAAABACAYAAABVy1Q8AAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAACxMAAAsTAQCanBgAAAw3SURBVGhD7Zp7VFTVHse/Z5hhHgwzvJ8yvEEQAUUFFEER31Cakvnodrvlu7Rl99q1VOyuLB9ds6t1V9qqTEvLzMjMtwZoAj5TQQ1QESVkeAzznjPnzLl/0Ni4BZmB0fzjftba/+zvb5+zv3uf/Zi9B3g8od4e5bPm3VzfTaTQFTwy43Fg2VCvhSNH+75Kcagnta547AxN8XKNyxzm9bZex7CHipRfk3pXPHaGRo71edfH21VcdVW/f78WlaTeFY+VobFATK8Q0Yg2FWM6uLdxGanbA0Vm/FnMipFmyCQ8xbUqfWBcotS48qTqAzLGHh6LHpokF/S7eU3LCPjU1Kwc7wUN9frrZIy9PBaGomIkYeOeCNjuHyT0u3BRM7e6li4mY+zloXxyeUJhuHtsQrYwMKQ/TyyJ5AkE3hQgBmC0mM0tFpPxmrGh/nxzxdljB2j6KgBqPDAhNFbq4u3LH1B8XLW0CGDI59qDUw1N9PdP8Bw4dK0kJDxHIPfkg+PIkD+gKDBaNWuou3FCWXqsAHfunC8EVGSYozjN0Hh3n+jQp6efEvr4yUmtK8xtKt3tb7Zl7m767SypOYrTxpBcEZop9PV32AwACOQebu7xfUaS+d3BaYY4Htej3qY4Xo/KW3GaIVssDGuhVEqj1KzTm1UttK3GqlV0gCtnkLEGA2s0sLaaM3gIhihuUKi3YdXG1cLla9+ULH1jAY+vazMAAKtupV9bPJdatOI18dLVBeIR/WONoKgHzByO43RDHGexJCQn8Che+yfkHRzED/CSuQKACBbGTxHCt8ZGRIW7cJYHTYWO43RDfzb/N9QdnDJ92YnzDVEUr/REGatXq1kAqCw/bWpQaVgAMPGFgiPfFhotLMupGpXsT0dKWIpyrl+nPWxq3/4vBoyfvNm63aE0rcYgH0/UthkEfJHYxRrHWVhOyuhprZEFJfMQtgdTnLLo4JJtJ39a/ccTu8fdF/WUsMbfbjImYyPFsn4uYokv5SZz1bDg8/iCe74CiuJRZhchnxKJ+WZNG6OvvVbaWl68qvHMyU+vASbb2O7gtB6y5e3p03Zznn6jbjS28iWKSD7PxeWuKQttYo23bjBxUQr2zumyte8cOrTi3tI9w/ljCMCAcWOF/3h/jeSt997iDeklo3m1V/XqKxdN0qY67aikcGbtx+/z5721XNI3a6jTG/ShGDLpdILLJ0tVF0tKivQtLasaSosnKgt3RLScK/+Ltkm58dzhI6erz57Ts4xFRJbtKQ610EI/z3QLR7k3a/RXvzQaa0ndynggogGoOwOYASAL4Pu1Nx67E2ABIBeQ0ID3QaCOLA8A74QrcsJk0ok6muFvvfzrfHt/8DnUQ6PDQr+Zl9z3wDMJsV+Rmg0UB8gMwKJewHcBQHUl0FQBKE/xqMYQoEIBfF0LzHYF3Dpr1FB36ZQkP995iX4+My2AL6l3ht2z3BOA+9CwkDfdBAIXhrO4ClWawjM03WLVswC+PzDDAnxWASxrAEapgd5awEsPiOJjY5njlyukU5//q1dW9vAYmUKRfaWpeSavuXlsH6CtDrhifVZBr4DMFH+/VSw4gUTAp/QmU1mRRuvwGd0D+SguelX5sHTzmgjF4mODB9YfTR9we7JYHAwAmUB6IHCeAiwAuI5SWny81syaOZql/0gMbTl/osT0tyfytFFA0Qigbxog3jeoX+vegcm/jBEKI3enJJbvT+1XkwU4b7y9IJNFncxMM36aEPshACz09o79PKH3/nxAmgQsFgM0aYBMHRqySWVHDxszw8ObU4AXVoYEPT1VCh8AWOznlXZm+BD2g9jIN8h6dYs0QLwjOX7PT4MHNI0AvK35BQCvD7DRpX2Q32eATF0Zolmaa21Rss+PGaNJAu6p/La+cVtODE1Vr1QEz8gHuvUzHwCwyNc348jgFP2R9BTzh7ERS221BGA1z04z9hqiWZrTG3WW+ZMmqfsDr1jfNddLnvPjoH6ak5lpmk1xka/b1oPkgbOc0mBovtbaVqihzZc8hEJ/a34qMOVX4FVLF+W7A18goNZs/cwtMj29IAsYBgAKmSyIBwh2XL46ufS28iBZxiGyAP6K4MAlL8hkUQCQB/h7AkqyB7pK9vaQNd26UWNOkcsqcgEJ2tctRT4gJevXY2KADWRl7UmOGqJZmtvy/nodOZ6cykQgUAboycrak7pjSKtTs1nBgTdHti/AduHQGKgBpqnbz6gfCa4iEW/S7DneamAiqXWGQ4aUwFNk3sMmd/IkgQrII/M7gwcAua7S3qRAkg9IjcAAMv9hExwdzQ8KChrc2Z4PAMYAwoGJWXPyASmV2idj7qXc2esjj3+73qPmlyIyGADEhuZKYVubz16glHVg/2dLWny8ruTiL24cOFLqknm5T+pU+/bFVqflPWfwDXIndaNI2v9WYtaIpO83FlKjJbLRt1LHbbgyfFoEBe7+T5CiEH1423Lfoq8vFAOFpGwvPTG0Yt5Luosfbcq5PH72V60hMXd3K1bMIjcXUDx+1PFdn1OpicMmVWVM3BLxc+EbAZeKfyaDAYBhmBsqYGQp8AWp2UtPDK36+2Lm5/fWj0kFjlV28OnRIs+gi2Nn/Du2ZFf7buZJwIMMIkkH8smp2JHUnWnbmgpefkmfC2SRdeoIHgDYc3PmDjT9/vPgkdN8p5FzAxrJ/I64f8x0ghyoEbe39iPnZkUF3QDYdTNut6GdQJ0Ujv/3pqdoW1vZa1euVBQBRlLrCLsNAeCkwD4y82Fz4sAhM8uyh8n8znDEEKHIF/yjHMxxwPZNm+lIYAcpdYZDho4Bx/2BHt9U20tl+SnT2eLioz/YHKB0xX1zui0LfNyjM3op/nuorm6JhOfi5SUQqw/X18vKgL20gzsGR9chlmG4GZnD23RlZXkmQBMpkwUMDgl4tlFvOPvP63XryHgrnfZQDiDPjY45luDrM2JW34TyWcmJ+4Pl0mklwIFQYDsZ72w+e/c9Q1VZ2SY3oQt/fXbGqQUDk/alBQVOj/P2XpQCCMh4K50aMgO6Bq2+HABq1ZpT68tPZx+4/OurABAPvBwAVJBlnEXxnr3GDcuWlccCyygTW7b25JlJe6qubzGzrEVDm+74dvcnTAog2JEcv+dY+oCWMYDMVssDwr3b14b7dgUdJXt3CkcKdxsShMKzk4nT0v9Ehy3dN6ifKgu4e+ncEZ32EACcAcwHa2uXyIRC+biYiDm22h7g+mAgOwC4ZJvfXViG4T5etUY/f+KkU9Em05hv2s8t7iLhu/rTLKvq6oz7gYYA4JNW3aVqVdsP8V6eC/NFIoWttge4PhTIiAa2uf5+CO8wHFBRWkZPzcjSfPjG0s3+Fsuo3R1sc0R8np+Z5e4x2RFdGgIAI8Ncl4uEQYsGJVc9J5Ek22o7gbYq4NlUYFwQcNredUrb0sLu377DOGP4CG3+kKEl2lOnRl8CXuloR5ADyMUCQR8Ty2hIjeSB07aV7UnxZ4V8vrtSq2v68mrN8I5eCoB6PdhvZtntxms1wDN6YKwG8De0Nxql8PQ0Tp/yNK+xUWm+UVGBm9XV9RzLHogAth4EysmH2bI5Lvqon0SSKObzJUdqbz67ukG5i4yxYpehNECc7OE+4rJKc7gTM1gTqZg5Oiz0oy0XKyesa2z+HgA1AYhQAzEqwI8FhALA4Anc8QCu7ARuWssuDwp4zk0oiHztet3ye5/azmJ//2f83ETZNMO4VbW0rfxU6+SbCFsWBnjFbU2IW3diaJpuR1KfH+1tJFvWRYauKc1Kp+d4er74pFAYRur4/TqHzHsobIqPKagcmcWdzExjZ7i5ZZO6PYwGwnb179t6edQwy5eJ8cdI3RHsmhQexIXflIeNDMOxHMcuHJh0aGdyQuErvp5DCgBeHnD3PNyWMUAvAFSeUBj1QUzEhsXpAy719vKUgeMojuPuXqJ1B4c/jw6gxru6RmlpWvlUdNiLvb29F">
-    <style>
-        * { box-sizing: border-box; margin: 0; padding: 0; }
-        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: #1a1a1a; color: #d4d4d4; height: 100vh; display: flex; flex-direction: column; }
-        .top-bar { height: 45%; display: flex; flex-direction: column; border-bottom: 1px solid #444; background: #1e1e1e; }
-        .top-bar .chat-messages { flex: 1; overflow-y: auto; padding: 0.6rem; font-size: 0.9rem; }
-        .top-bar .chat-input { display: flex; padding: 0.4rem; background: #2c2c2c; }
-        .top-bar .chat-input input { flex: 1; padding: 0.4rem; background: #3c3c3c; border: 1px solid #555; color: #fff; border-radius: 4px; font-size: 0.85rem; }
-        .top-bar .chat-input button { padding: 0.4rem 0.8rem; margin-left: 0.4rem; background: #c0a878; border: none; border-radius: 4px; cursor: pointer; color: #1a1a1a; font-weight: bold; font-size: 0.85rem; }
-        .middle-area { height: 45%; display: flex; flex-direction: column; border-bottom: 1px solid #444; }
-        .middle-area .tab-buttons { display: flex; flex-wrap: wrap; gap: 0.2rem; padding: 0.3rem 0.6rem; background: #2c2c2c; }
-        .middle-area .tab { background: #3c3c3c; border: 1px solid #555; color: #d4d4d4; padding: 0.3rem 0.5rem; border-radius: 3px; cursor: pointer; font-size: 0.8rem; }
-        .middle-area .tab.active { background: #c0a878; color: #1a1a1a; border-color: #c0a878; }
-        .middle-area .tab-content { flex: 1; overflow-y: auto; padding: 0.6rem; }
-        .bottom-bar { height: 10%; display: flex; flex-direction: column; background: #1e1e1e; padding: 0.6rem; gap: 0.4rem; }
-        .bottom-bar .btn-row { display: flex; flex-wrap: wrap; gap: 0.3rem; }
-        .bottom-bar .btn { background: #3c3c3c; border: 1px solid #555; color: #d4d4d4; padding: 0.3rem 0.6rem; border-radius: 3px; cursor: pointer; font-size: 0.8rem; white-space: nowrap; }
-        .bottom-bar .btn:hover { background: #4c4c4c; }
-        .bottom-bar .status-panel { flex: 1; display: flex; flex-direction: column; gap: 0.3rem; overflow-y: auto; }
-        .panel { background: #2c2c2c; border: 1px solid #444; border-radius: 4px; padding: 0.6rem; margin-bottom: 0.5rem; white-space: pre-wrap; word-wrap: break-word; font-size: 0.85rem; }
-        .message { margin-bottom: 0.4rem; font-size: 0.9rem; }
-        .message.user { text-align: right; color: #a0c0ff; }
-        .message.jeeves { text-align: left; color: #c0a878; }
-        .status { font-size: 0.8rem; color: #888; }
-    </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Jeeves</title>
+<style>
+  :root { --bg:#16161a; --panel:#1e1e24; --ink:#e8e6e1; --dim:#8d8a84; --accent:#c0a878; --user:#2b3a55; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  html,body { height:100%; }
+  body { background:var(--bg); color:var(--ink); font-family:"Segoe UI",system-ui,-apple-system,sans-serif; font-size:15px; line-height:1.55; display:flex; flex-direction:column; height:100vh; }
+  header { flex:0 0 auto; padding:10px 18px; border-bottom:1px solid #2a2a31; display:flex; align-items:center; gap:10px; }
+  header .name { color:var(--accent); font-weight:600; letter-spacing:0.3px; }
+  header .state { color:var(--dim); font-size:12px; margin-left:auto; }
+  #log { flex:1 1 auto; overflow-y:auto; padding:18px 18px 8px; }
+  .wrap { max-width:860px; margin:0 auto; display:flex; flex-direction:column; gap:14px; }
+  .m { display:flex; }
+  .m.user { justify-content:flex-end; }
+  .b { max-width:80%; padding:10px 14px; border-radius:12px; white-space:pre-wrap; word-wrap:break-word; }
+  .m.jeeves .b { background:var(--panel); border:1px solid #2c2c34; }
+  .m.user .b { background:var(--user); border:1px solid #35496b; }
+  .m.err .b { background:#3a2224; border:1px solid #6b3538; color:#f0c7c9; }
+  form { flex:0 0 auto; border-top:1px solid #2a2a31; padding:12px 18px 16px; background:var(--bg); }
+  .row { max-width:860px; margin:0 auto; display:flex; gap:10px; }
+  input[type=text] { flex:1; background:#232329; border:1px solid #33333c; color:var(--ink); border-radius:10px; padding:12px 14px; font-size:15px; font-family:inherit; }
+  input[type=text]:focus { outline:none; border-color:var(--accent); }
+  button { background:var(--accent); color:#16161a; border:none; border-radius:10px; padding:0 18px; font-size:15px; font-weight:600; cursor:pointer; }
+  button:disabled { opacity:.45; cursor:default; }
+</style>
 </head>
 <body>
-    <!-- Top 25%: Chat -->
-    <div class="top-bar">
-        <div class="chat-messages" id="messages">
-            <div class="message jeeves">Good day, sir.</div>
-        </div>
-        <div class="chat-input">
-            <input type="text" id="userInput" placeholder="Speak to Jeeves..." onkeypress="if(event.key==='Enter') sendMessage()">
-            <button onclick="sendMessage()">Send</button>
-        </div>
-    </div>
+<header><span class="name">Jeeves</span><span class="state" id="state">ready</span></header>
+<div id="log"><div class="wrap" id="wrap">
+  <div class="m jeeves"><div class="b">Good day, sir.</div></div>
+</div></div>
+<form id="f">
+  <div class="row">
+    <input type="text" id="q" autocomplete="off" autofocus placeholder="Speak to Jeeves...">
+    <button type="submit" id="send">Send</button>
+  </div>
+</form>
+<script>
+var log = document.getElementById("log");
+var wrap = document.getElementById("wrap");
+var q = document.getElementById("q");
+var send = document.getElementById("send");
+var state = document.getElementById("state");
 
-    <!-- Middle 50%: Active Skill Panel -->
-    <div class="middle-area">
-        <div class="tab-buttons">
-            <button class="tab active" data-tab="persona" onclick="showTab('persona')">👤 Persona</button>
-            <button class="tab" data-tab="wellness" onclick="showTab('wellness')">💚 Wellness</button>
-            <button class="tab" data-tab="datalake" onclick="showTab('datalake')">🌊 Data Lake</button>
-            <button class="tab" data-tab="trading" onclick="showTab('trading')">📈 Trading</button>
-            <button class="tab" data-tab="email" onclick="showTab('email')">📧 Email</button>
-        </div>
-        <div class="tab-content">
-            <!-- Persona Module -->
-            <div id="tab-persona" class="panel" style="display: flex; flex-direction: column;">
-                <div style="font-size:1.1rem;color:#c0a878;margin-bottom:0.5rem;">Current Persona</div>
-                <div id="personaSummary" style="background:#1e1e1e;padding:0.6rem;border-radius:4px;min-height:3rem;overflow-y:auto;white-space:pre-wrap;flex:1;">Loading...</div>
-                <div style="margin-top:0.8rem;display:flex;gap:0.4rem;">
-                    <input type="text" id="personaFeedbackInput" placeholder="Add feedback for the Mirror..." style="flex:1;padding:0.4rem;background:#2c2c2c;border:1px solid #555;color:#fff;border-radius:4px;font-size:0.85rem;" onkeypress="if(event.key==='Enter') submitFeedback()">
-                    <button class="btn" onclick="submitFeedback()" style="flex-shrink:0;">✨ Refine</button>
-                </div>
-            </div>
-            <!-- Wellness Module -->
-            <div id="tab-wellness" class="panel" style="display: none;">
-                <div style="text-align:center;padding:2rem;color:#888;">
-                    <div style="font-size:2rem;margin-bottom:0.5rem;">💚</div>
-                    <div>Wellness tracking is under development.</div>
-                    <div style="margin-top:1rem;font-size:0.85rem;">Health metrics, medication reminders, and journaling will appear here.</div>
-                </div>
-            </div>
-            <!-- Data Lake Module -->
-            <div id="tab-datalake" class="panel" style="display: none;">
-                <div style="margin-bottom:1rem;">
-                    <div style="font-size:1.1rem;color:#c0a878;">Lake Search</div>
-                    <input type="text" id="lakeQuery" placeholder="Search your knowledge lake..." style="width:100%;padding:0.5rem;background:#2c2c2c;border:1px solid #555;color:#fff;border-radius:4px;margin-bottom:0.4rem;" onkeypress="if(event.key==='Enter') searchLake()">
-                    <button class="btn" onclick="searchLake()">🔍 Search</button>
-                </div>
-                <div id="lakeSearchResults" style="background:#1e1e1e;padding:0.6rem;border-radius:4px;min-height:3rem;white-space:pre-wrap;">Results will appear here.</div>
-                <div style="margin-top:1rem;font-size:0.85rem;color:#888;">
-                    <div id="ingestionStatus">Ingestion: check log for details.</div>
-                </div>
-            </div>
-            <!-- Trading Module -->
-            <div id="tab-trading" class="panel" style="display: none;">
-                <div style="margin-bottom:1rem;">
-                    <div style="font-size:1.1rem;color:#c0a878;">Stock Strategy</div>
-                    <div id="stockStrategySummary" style="background:#1e1e1e;padding:0.6rem;border-radius:4px;">Loading...</div>
-                </div>
-                <div style="margin-bottom:1rem;">
-                    <div style="font-size:1.1rem;color:#c0a878;">Crypto Strategy</div>
-                    <div id="cryptoStrategySummary" style="background:#1e1e1e;padding:0.6rem;border-radius:4px;">Loading...</div>
-                </div>
-                <div style="margin-bottom:1rem;">
-                    <div style="font-size:1.1rem;color:#c0a878;">Account</div>
-                    <div id="accountSummary" style="background:#1e1e1e;padding:0.6rem;border-radius:4px;">Loading...</div>
-                </div>
-            </div>
-            <!-- Email Module -->
-            <div id="tab-email" class="panel" style="display: none;">
-                <div style="text-align:center;padding:2rem;color:#888;">
-                    <div style="font-size:2rem;margin-bottom:0.5rem;">📧</div>
-                    <div>Email integration is under development.</div>
-                    <div style="margin-top:1rem;font-size:0.85rem;">Read, summarise, and draft emails with your approval.</div>
-                </div>
-            </div>
-        </div><div class="bottom-bar">
-        <div class="btn-row"></div>
-        <div class="status-panel">
-            
-            <div id="cmdOutput" class="status" style="flex:1; overflow-y:auto;"></div>
-        </div>
-    </div>
+function add(cls, text) {
+  var m = document.createElement("div");
+  m.className = "m " + cls;
+  var b = document.createElement("div");
+  b.className = "b";
+  b.textContent = text;
+  m.appendChild(b);
+  wrap.appendChild(m);
+  log.scrollTop = log.scrollHeight;
+  return b;
+}
 
-    <script>
-        // === Chat ===
-        function addMessage(sender, text) {
-            const msgDiv = document.createElement('div');
-            msgDiv.className = 'message ' + sender;
-            msgDiv.textContent = text;
-            document.getElementById('messages').appendChild(msgDiv);
-            document.getElementById('messages').scrollTop = document.getElementById('messages').scrollHeight;
-        }
-        async function sendMessage() {
-            const input = document.getElementById('userInput');
-            const text = input.value.trim();
-            if (!text) return;
-            addMessage('user', text);
-            input.value = '';
-            const resp = await fetch('/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: text }) });
-            const data = await resp.json();
-            addMessage('jeeves', data.reply);
-            if (text.startsWith('/mirror')) loadMirrorPanel();
-        }
-        async function fetchCommand(cmd) {
-            const resp = await fetch('/command', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ command: cmd }) });
-            const data = await resp.json();
-            return data.reply;
-        }
-        async function sendCommand(cmd) {
-            const reply = await fetchCommand(cmd);
-            document.getElementById('cmdOutput').textContent = reply;
-        }
-
-        // === Tabs ===
-        function showTab(tabName) {
-            document.querySelectorAll('.tab-content > div').forEach(el => el.style.display = 'none');
-            const target = document.getElementById('tab-' + tabName);
-            if (target) target.style.display = 'block';
-            document.querySelectorAll('.tab-buttons .tab').forEach(btn => {
-                btn.classList.remove('active');
-                if (btn.getAttribute('data-tab') === tabName) btn.classList.add('active');
-            });
-            if (tabName === 'persona') { loadPersonaModule(); updateBottomBar('persona'); }
-            else if (tabName === 'trading') { loadTradingModule(); updateBottomBar('trading'); }
-            else if (tabName === 'datalake') { loadDatalakeModule(); updateBottomBar('datalake'); }
-            else { updateBottomBar(tabName); }
-        }
-
-        async function loadEmail() { document.getElementById('tab-email').textContent = await fetchCommand('/email check'); }
-        async function loadAccount() { document.getElementById('tab-account').textContent = await fetchCommand('/trade account'); }
-        async function loadLake() { document.getElementById('tab-lake').textContent = await fetchCommand('/lake good service'); }
-
-        // === Mirror ===
-        async function loadMirrorPanel() {
-            document.getElementById('mirrorPersonaPanel').textContent = await fetchCommand('/persona') || 'No persona.';
-            const raw = await fetchCommand('/mirror_read');
-            try {
-                const entries = JSON.parse(raw);
-                document.getElementById('mirrorEntriesPanel').textContent = entries.length ? entries.join('\\n') : 'No entries.';
-            } catch(e) { document.getElementById('mirrorEntriesPanel').textContent = raw || 'No entries.'; }
-        }
-        async function refinePersona() {
-            document.getElementById('mirrorPersonaPanel').textContent = 'Refining...';
-            const resp = await fetch('/refine_persona', { method: 'POST' });
-            const data = await resp.json();
-            document.getElementById('mirrorPersonaPanel').textContent = data.reply;
-            setTimeout(loadMirrorPanel, 3000);
-        }
-        async function saveDefault() {
-            const resp = await fetch('/save_default', { method: 'POST' });
-            const data = await resp.json();
-            alert(data.reply);
-        }
-        async function reloadSaved() {
-            const resp = await fetch('/reload_saved', { method: 'POST' });
-            const data = await resp.json();
-            document.getElementById('mirrorPersonaPanel').textContent = data.reply;
-            setTimeout(loadMirrorPanel, 3000);
-        }
-        async function factoryReset() {
-            if (!confirm('Erase persona and saved default?')) return;
-            const resp = await fetch('/factory_reset', { method: 'POST' });
-            const data = await resp.json();
-            document.getElementById('mirrorPersonaPanel').textContent = data.reply;
-            setTimeout(loadMirrorPanel, 3000);
-        }
-
-        // === Crypto Strat ===
-        async function loadCryptoStrat() {
-            document.getElementById('cryptoStratSummary').textContent = await fetchCommand('/crypto-strat_summary') || 'No strategy.';
-            document.getElementById('cryptoStratFeedback').textContent = await fetchCommand('/crypto-strat_read') || 'No feedback.';
-            const vault = await fetchCommand('/crypto-vault');
-            document.getElementById('cryptoVaultDisplay').textContent = vault || 'Vault: --';
-            document.getElementById('vaultStatus').textContent = vault || 'Vault: --';
-        }
-        async function refineCryptoStrat() {
-            document.getElementById('cryptoStratSummary').textContent = 'Refining...';
-            const resp = await fetch('/trading_refine', { method: 'POST' });
-            const data = await resp.json();
-            document.getElementById('cryptoStratSummary').textContent = data.reply;
-            loadCryptoStrat();
-        }
-        async function saveCryptoStrat() {
-            const resp = await fetch('/trading_save', { method: 'POST' });
-            const data = await resp.json();
-            alert(data.reply);
-        }
-        async function reloadCryptoStrat() {
-            const resp = await fetch('/trading_reload', { method: 'POST' });
-            const data = await resp.json();
-            document.getElementById('cryptoStratSummary').textContent = data.reply;
-            loadCryptoStrat();
-        }
-        async function factoryResetCryptoStrat() {
-            if (!confirm('Restore factory strategy?')) return;
-            const resp = await fetch('/trading_reset', { method: 'POST' });
-            const data = await resp.json();
-            document.getElementById('cryptoStratSummary').textContent = data.reply;
-            loadCryptoStrat();
-        }
-
-        window.onload = function() {
-            showTab('persona');
-            loadCryptoStrat();
-            // Auto-refresh the active tab every 60 seconds
-            setInterval(function() {
-                const activeTab = document.querySelector('.tab-buttons .tab.active');
-                if (activeTab) {
-                    const tabName = activeTab.getAttribute('data-tab');
-                    if (tabName === 'mirror') loadMirrorPanel();
-                    else if (tabName === 'cryptostrat') loadCryptoStrat();
-                    else if (tabName === 'account') loadAccount();
-                    else if (tabName === 'email') loadEmail();
-                    else if (tabName === 'lake') loadLake();
-            if (tabName === 'persona') { loadPersonaModule(); updateBottomBar('persona'); }
-                }
-            }, 10000);
-        };
-    
-        // --- Persona Module ---
-        async function loadPersonaModule() {
-            document.getElementById('personaSummary').textContent = await fetchCommand('/persona') || 'No persona.';
-        }
-        async function submitFeedback() {
-            const input = document.getElementById('personaFeedbackInput');
-            const text = input.value.trim();
-            if (!text) return;
-            input.value = '';
-            await fetchCommand('/mirror ' + text);
-            const resp = await fetch('/refine_persona', { method: 'POST' });
-            const data = await resp.json();
-            document.getElementById('personaSummary').textContent = data.reply;
-            setTimeout(loadPersonaModule, 2000);
-        }
-        // --- Memory controls ---
-        async function saveMemory() {
-            const resp = await fetch('/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: '/memory-save' }) });
-            const data = await resp.json();
-            alert(data.reply);
-        }
-        async function restoreMemory() {
-            const resp = await fetch('/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: '/memory-restore' }) });
-            const data = await resp.json();
-            alert(data.reply);
-            loadPersonaModule();
-        }
-        // --- Bottom bar update ---
-        function updateBottomBar(tab) {
-            const bar = document.querySelector('.bottom-bar .btn-row');
-            if (!bar) return;
-            const bars = {
-                persona: `
-                    <button class="btn" onclick="saveMemory()">💾 Save Persona</button>
-                    <button class="btn" onclick="restoreMemory()">📂 Restore Persona</button>
-                    <button class="btn" onclick="resetPersona()">⚠️ Reset Persona</button>
-                    <button class="btn" onclick="loadPersonaModule()">↻ Refresh</button>
-                `,
-                wellness: '',
-                datalake: `
-                    <button class="btn" onclick="searchLake()">🔍 Search Lake</button>
-                    <button class="btn" disabled>📤 Upload (soon)</button>
-                `,
-                trading: `
-                    <button class="btn" onclick="sendCommand('/trade account')">💼 Portfolio</button>
-                    <button class="btn" onclick="sendCommand('/trade positions')">📊 Positions</button>
-                    <button class="btn" onclick="sendCommand('/crypto-sim account')">🪙 Crypto-Sim</button>
-                `,
-                email: ''
-            };
-            bar.innerHTML = bars[tab] || '';
-        }
-    
-        // --- Trading Module ---
-        async function loadTradingModule() {
-            document.getElementById('stockStrategySummary').textContent = await fetchCommand('/crypto-strat_summary') || 'No stock strategy.';
-            document.getElementById('cryptoStrategySummary').textContent = await fetchCommand('/crypto-strat_summary') || 'No crypto strategy.';
-            document.getElementById('accountSummary').textContent = await fetchCommand('/trade account') || 'Account unavailable.';
-        }
-        // --- Data Lake Module ---
-        async function loadDatalakeModule() {
-            document.getElementById('ingestionStatus').textContent = 'Place files in ~/lake_inbox and run lake_ingest.py manually.';
-        }
-        async function searchLake() {
-            const q = document.getElementById('lakeQuery').value.trim();
-            if (!q) return;
-            const resp = await fetchCommand('/lake ' + q);
-            document.getElementById('lakeSearchResults').textContent = resp;
-        }
-        // --- Ensure old loadEmail/loadAccount removed (no-op) ---
-        function loadEmail() {}
-        function loadAccount() {}
-    </script>
+document.getElementById("f").addEventListener("submit", function (e) {
+  e.preventDefault();
+  var text = q.value.trim();
+  if (!text) return;
+  q.value = "";
+  add("user", text);
+  send.disabled = true;
+  state.textContent = "thinking...";
+  var pending = add("jeeves", "...");
+  fetch("/chat", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ message: text })
+  }).then(function (r) { return r.json(); })
+    .then(function (d) {
+      pending.textContent = d.reply || "(no reply)";
+    })
+    .catch(function (err) {
+      pending.textContent = "Connection error: " + err;
+      pending.parentElement.className = "m err";
+    })
+    .finally(function () {
+      send.disabled = false;
+      state.textContent = "ready";
+      q.focus();
+      log.scrollTop = log.scrollHeight;
+    });
+});
+</script>
 </body>
-</html>
-"""
+</html>"""
 
 @app.route('/')
 def index():
@@ -896,6 +738,11 @@ if __name__ == "__main__":
             print("or set JEEVES_TLS_ENABLED=false for a local test over plain HTTP.", file=sys.stderr)
             sys.exit(1)
         ssl_context = (TLS_CERT, TLS_KEY)
+    exposed = WEB_HOST not in ("127.0.0.1", "localhost", "::1")
+    if exposed and not PASSWORD:
+        print("Refusing to start: bound to " + WEB_HOST + " with no JEEVES_PASSWORD set.", file=sys.stderr)
+        print("Set JEEVES_PASSWORD in ~/.env, or bind to 127.0.0.1 for local-only use.", file=sys.stderr)
+        sys.exit(1)
     scheme = "https" if ssl_context else "http"
     print(f"Jeeves web interface starting on {scheme}://{WEB_HOST}:{WEB_PORT}")
     app.run(host=WEB_HOST, port=WEB_PORT, debug=False, ssl_context=ssl_context)
