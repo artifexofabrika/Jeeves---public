@@ -1,0 +1,176 @@
+"""Data lake module: what is stored, and how to put more in.
+
+The inventory is read from Chroma itself on every call. Nothing here is
+allowed to guess: an empty lake reports as empty.
+"""
+import datetime
+import os
+
+from flask import Blueprint, redirect, render_template_string, request
+
+from modules import Module
+
+_PAGE = """<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Data Lake</title>
+<style>
+ body { background:#16161a; color:#e8e6e1; font-family:"Segoe UI",system-ui,sans-serif; margin:0; padding:28px; font-size:15px; }
+ .card { max-width:820px; margin:0 auto 18px; background:#1e1e24; border:1px solid #2c2c34; border-radius:14px; padding:22px; }
+ h1 { color:#c0a878; font-size:18px; margin:0 0 14px; font-weight:600; }
+ h2 { font-size:14px; color:#8d8a84; margin:20px 0 8px; font-weight:600; text-transform:uppercase; letter-spacing:.4px; }
+ table { width:100%; border-collapse:collapse; font-size:14px; }
+ td, th { text-align:left; padding:6px 8px; border-bottom:1px solid #2a2a31; }
+ th { color:#8d8a84; font-weight:500; }
+ input, textarea { width:100%; box-sizing:border-box; background:#232329; border:1px solid #33333c; color:#e8e6e1;
+        border-radius:9px; padding:10px 12px; font-size:14px; font-family:inherit; margin-bottom:10px; }
+ textarea { min-height:150px; resize:vertical; }
+ button { background:#c0a878; color:#16161a; border:none; border-radius:9px; padding:10px 18px; font-size:15px; font-weight:600; cursor:pointer; }
+ a { color:#c0a878; }
+ .muted { color:#8d8a84; font-size:13px; }
+ .msg { color:#c0a878; font-size:14px; margin-bottom:12px; }
+</style></head><body>
+<div class="card">
+  <h1>Data Lake</h1>
+  {% if msg %}<div class="msg">{{ msg }}</div>{% endif %}
+  <table>
+    <tr><th>Collection</th><th>Records</th></tr>
+    {% for name, count in rows %}<tr><td>{{ name }}</td><td>{{ count }}</td></tr>{% endfor %}
+  </table>
+  <h2>Sources in the knowledge lake</h2>
+  {% if sources %}
+    <table><tr><th>Source</th><th>Chunks</th></tr>
+    {% for s, n in sources %}<tr><td>{{ s }}</td><td>{{ n }}</td></tr>{% endfor %}
+    </table>
+  {% else %}<div class="muted">Nothing ingested yet. The lake holds only conversation records.</div>{% endif %}
+</div>
+<div class="card">
+  <h1>Add to the lake</h1>
+  <form method="post" action="/lake/ingest">
+    <input name="source" placeholder="Source name, e.g. bloodwork-2026-11 or stoic-notes" value="">
+    <textarea name="text" placeholder="Paste text to ingest. Plain text or markdown; it will be chunked and embedded locally."></textarea>
+    <button type="submit">Ingest</button>
+  </form>
+  <div class="muted">Embedding runs on this machine. Large documents take a while; nothing leaves the board.
+  <a href="/">Back to the chat</a></div>
+</div>
+</body></html>"""
+
+
+def _client():
+    import chromadb
+    import config
+    return chromadb.PersistentClient(path=config.LAKE_INDEX_PATH)
+
+
+def inventory():
+    """[(collection, count)] from Chroma, or empty on failure."""
+    rows = []
+    try:
+        for coll in _client().list_collections():
+            try:
+                rows.append((coll.name, coll.count()))
+            except Exception:
+                rows.append((coll.name, 0))
+    except Exception:
+        pass
+    return rows
+
+
+def sources():
+    """[(source, chunk count)] for the knowledge lake."""
+    counts = {}
+    try:
+        col = _client().get_or_create_collection("memory_lake")
+        got = col.get()
+        for meta in (got.get("metadatas") or []):
+            if not meta:
+                continue
+            name = meta.get("source") or meta.get("filename") or "unknown"
+            counts[name] = counts.get(name, 0) + 1
+    except Exception:
+        pass
+    return sorted(counts.items(), key=lambda kv: -kv[1])[:12]
+
+
+def ingested_total():
+    """Chunks that came from ingestion rather than conversation."""
+    skip = {"chat_summary", "chat", "raw_message", "wellness_log.txt", "conversation"}
+    total = 0
+    for name, n in sources():
+        if name not in skip:
+            total += n
+    return total
+
+
+class DataLake(Module):
+    id = "lake"
+    label = "Data Lake"
+
+    def register(self, app):
+        bp = Blueprint("lake_bp", __name__)
+
+        @bp.route("/lake", methods=["GET", "POST"])
+        def lake_page():
+            msg = request.args.get("msg", "")
+            import lake_utils
+            return render_template_string(
+                _PAGE, rows=inventory(), sources=sources(), msg=msg
+            )
+
+        @bp.route("/lake/ingest", methods=["POST"])
+        def lake_ingest():
+            text = (request.form.get("text") or "").strip()
+            source = (request.form.get("source") or "manual").strip()
+            if not text:
+                return redirect("/lake?msg=Nothing+to+ingest.")
+            if len(text) > 60000:
+                text = text[:60000]
+            try:
+                import lake_ingest as ingest
+                n = ingest.ingest_text(text, source)
+                return redirect(f"/lake?msg=Ingested+{n}+chunks+from+{source}.")
+            except Exception as exc:  # noqa: BLE001
+                return redirect(f"/lake?msg=Ingest+failed:+{type(exc).__name__}")
+
+        app.register_blueprint(bp)
+
+    def capabilities(self):
+        rows = inventory()
+        total = sum(n for _, n in rows)
+        docs = ingested_total()
+        if total == 0:
+            return ("a private knowledge lake on this machine. It is currently empty \u2014 no records "
+                    "at all, and no internet search unless enabled.")
+        return (f"a private knowledge lake holding {total} records across {len(rows)} collections, "
+                f"of which {docs} are ingested documents and the rest are conversation and wellness "
+                f"records. Stored locally; no internet search unless enabled.")
+
+    def brief(self):
+        docs = ingested_total()
+        if docs:
+            return f"{docs} ingested {'document' if docs == 1 else 'documents'} in the lake."
+        return ""
+
+    def handle(self, text):
+        low = text.strip().lower()
+        if "lake" not in low:
+            return None
+        if not any(k in low for k in ("what", "which", "index", "contain", "hold",
+                                      "have", "tell me", "show me", "list")):
+            return None
+        rows = inventory()
+        if not rows:
+            return "The lake is unreachable, sir \u2014 I cannot read it at all."
+        lines = [f"{name}: {n} records" for name, n in rows]
+        total = sum(n for _, n in rows)
+        src = sources()
+        src_line = ""
+        if src:
+            shown = ", ".join(f"{s} ({n})" for s, n in src[:6])
+            src_line = f" By source: {shown}."
+        return (f"The lake holds {total} records: " + "; ".join(lines) + "." + src_line +
+                " Nothing from the internet is in there, and nothing leaves this machine.")
+
+
+MODULE = DataLake()

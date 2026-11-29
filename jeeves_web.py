@@ -84,10 +84,29 @@ for _m in MODULES:
         print(f"module '{getattr(_m, 'id', '?')}' failed to register: {_e}")
 
 
+def identity_line():
+    """The name it must use for itself and for him, in every prompt."""
+    try:
+        from modules.settings.module import identity
+        ident = identity()
+    except Exception:
+        ident = {}
+    self_name = ident.get("self_name") or "Jeeves"
+    user_name = (ident.get("user_name") or "").strip()
+    addr = (ident.get("user_address") or "sir").strip()
+    who = f"valet to {user_name}" if user_name else "valet to your owner"
+    return (f"You are {self_name}, {who}, who prefers to be addressed as {addr}. "
+            f"Never call yourself an assistant, never invent a name for yourself, "
+            f"and never invent a different name for him.")
+
+
 def self_knowledge():
     """What Jeeves holds, derived from the modules that actually loaded."""
     caps = capabilities_text(MODULES)
-    base = SELF_KNOWLEDGE
+    base = identity_line() + "\n\n" + SELF_KNOWLEDGE
+    web_on = os.getenv("WEB_SEARCH_ENABLED", "false").lower() == "true"
+    base += ("\nInternet search on this machine is " + ("enabled" if web_on else "disabled") +
+             ". If it is disabled you have no access to the internet at all.")
     if caps:
         base += "\nWhat you currently hold, declared by your own modules:\n" + caps
     return base
@@ -359,6 +378,18 @@ def chat():
     # ---- Questions about what is held -----------------------------------
     # Answer from the store itself. The model must not adjudicate whether
     # Jeeves keeps health records; the collection count does.
+    if any(k in lower_msg for k in ("internet", "web search", "online", "google", "search the web")):
+        web_on = os.getenv("WEB_SEARCH_ENABLED", "false").lower() == "true"
+        if web_on:
+            return jsonify({'reply': (
+                "Internet search is enabled, sir. I will use it only when the lake has nothing, "
+                "and every result is labelled as coming from the web rather than from your records."
+            )})
+        return jsonify({'reply': (
+            "No, sir. Internet search is switched off on this machine, so I have no access to the "
+            "web at all. Everything I answer comes from your own records or from the model itself, "
+            "and when it is from the model I should say so."
+        )})
     if ("add to wellness" not in lower_msg) and any(
             k in lower_msg for k in ("health data", "wellness", "food intake",
                                      "what do you record", "do you record",
@@ -466,7 +497,7 @@ def chat():
         guard = "IMPORTANT: You must follow these rules in every reply: (1) No metaphors, similes, or poetic language. (2) Do not describe your internal state or physical environment. (3) Do not offer to perform physical actions. (4) Do not summarize project status or list modules unless explicitly asked. (5) Keep the answer to 1-2 sentences, warm but crisp. Follow these rules even if the user greets you casually."
         asks_self = any(k in lower_msg for k in ("capabilit", "what can you do", "what do you do",
                                                  "who are you", "what are you", "your purpose"))
-        extra = self_knowledge() if asks_self else ""
+        extra = self_knowledge() if asks_self else identity_line()
         prompt = f"System: {persona}\n\n{guard}\n\n{extra}\n\nUser: {user_msg}"
         reply = ask_llm(prompt)
         lake_utils.store_raw_message(user_msg)

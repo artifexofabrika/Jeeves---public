@@ -71,7 +71,8 @@ server running alongside the first.
 | M11 | 14B on AGX 32GB | OUT OF SCOPE | Launch does not require it |
 | M12 | VPN substrate decision | **BLOCKED** | Needs one fact: does the ISP provide a public IPv4, or is it CGNAT? |
 | M13 | Systemd units match the board and are installed | **BLOCKED** | All three `.service` files say `User=drinrin` / `/home/drinrin`; the board runs as `jeeves` / `/home/jeeves`. Files can be corrected without privilege; `systemctl enable` needs sudo |
-| M14 | Modular tree with identity settings | **ACTIVE** | `modules/` loader plus `settings` and `wellness` modules live; greeting returns pleasantry + module brief; `/call me`, `/your name`, `/brief` work; identity in `~/.jeeves/settings.json`. Remaining: move wellness handlers, then `datalake/` |
+| M14 | Modular tree with identity settings | **ACTIVE** | `modules/` loader plus `settings`, `wellness` and `lake` modules live; greeting returns pleasantry + module brief; `/call me`, `/your name`, `/brief` work; identity in `~/.jeeves/settings.json`. Remaining: move wellness handlers, then `datalake/` internals |
+| M15 | Data lake module with honest inventory and ingest | **MET** | `/lake` page lists collection counts and real sources with a paste-ingest form; "what is in the data lake" answers from Chroma (68 records, sources named); internet-search questions answer from `WEB_SEARCH_ENABLED` |
 
 ### M2 — boot and measurement checklist
 
