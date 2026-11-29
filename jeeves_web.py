@@ -105,6 +105,21 @@ def capture_exchange(text, reply):
         run()
 
 
+def standing_rules():
+    """Rules a module wants present on every turn, not only when retrieved."""
+    for m in MODULES:
+        fn = getattr(m, "standing_context", None)
+        if not callable(fn):
+            continue
+        try:
+            text = fn() or ""
+        except Exception:
+            text = ""
+        if text:
+            return text
+    return ""
+
+
 def identity_line():
     """The name it must use for itself and for him, in every prompt."""
     try:
@@ -538,6 +553,24 @@ def chat():
 
     # ---- Default: lake‑first, web‑second, warm persona ----
 
+    # ---- A statement about how he is, not a question about records ------
+    # Feelings get conversation, not retrieval. Sending "I feel low today"
+    # through the record-answering prompt produced "let's check your intake
+    # records", which is the opposite of a valet.
+    feeling_words = ("feeling", "feel like", "i feel", "low today", "sad", "down today",
+                     "exhausted", "stressed", "anxious", "angry", "lonely", "grieving",
+                     "overwhelmed", "burnt out", "burned out", "wiped out", "discouraged")
+    if not lower_msg.strip().endswith("?") and any(w in lower_msg for w in feeling_words):
+        persona = open(PERSONA_FILE).read().strip()
+        guard = ("IMPORTANT: No metaphors. Do not describe your internal state. Do not offer physical "
+                 "actions. Reply in one or two sentences: acknowledge what he said plainly and warmly, "
+                 "without platitudes, without advice, and without turning it into data or a task.")
+        prompt = f"System: {persona}\n\n{guard}\n\n{standing_rules()}\n\nUser: {user_msg}"
+        reply = ask_llm(prompt)
+        capture_exchange(user_msg, reply)
+        lake_utils.store_raw_message(user_msg)
+        return jsonify({'reply': reply})
+
     # Fast path: casual, non‑personal messages skip retrieval for speed
     if not any(kw in lower_msg for kw in PERSONAL_KEYWORDS):
         persona = open(PERSONA_FILE).read().strip()
@@ -545,7 +578,7 @@ def chat():
         asks_self = any(k in lower_msg for k in ("capabilit", "what can you do", "what do you do",
                                                  "who are you", "what are you", "your purpose"))
         extra = self_knowledge() if asks_self else identity_line()
-        prompt = f"System: {persona}\n\n{guard}\n\n{extra}\n\nUser: {user_msg}"
+        prompt = f"System: {persona}\n\n{guard}\n\n{standing_rules()}\n\n{extra}\n\nUser: {user_msg}"
         reply = ask_llm(prompt)
         capture_exchange(user_msg, reply)
         lake_utils.store_raw_message(user_msg)
@@ -616,7 +649,7 @@ def chat():
 
     if all_context:
         user_msg = (
-            f"{self_knowledge()}\n\n"
+            f"{standing_rules()}\n\n{self_knowledge()}\n\n"
             "Using ONLY the records below, answer the question. If a figure, date, dose or unit "
             "appears in them, quote it exactly and do not round it. Never reply that you have no "
             "record when records are shown below. Where two records disagree, prefer the one whose "
@@ -625,7 +658,7 @@ def chat():
             f"{all_context}\n\nUser question: {user_msg}"
         )
     else:
-        user_msg = f"{self_knowledge()}\n\nYou hold no records relevant to this question. Answer in one or two sentences: say plainly that you have nothing recorded on it yet, and if it is the kind of thing you do keep, mention how he can add it. Do not invent content and do not claim you lack the capability.\n\nUser question: {user_msg}"
+        user_msg = f"{standing_rules()}\n\n{self_knowledge()}\n\nYou hold no records relevant to this question. Answer in one or two sentences: say plainly that you have nothing recorded on it yet, and if it is the kind of thing you do keep, mention how he can add it. Do not invent content and do not claim you lack the capability.\n\nUser question: {user_msg}"
 
     reply = ask_llm(user_msg)
     capture_exchange(user_msg, reply)

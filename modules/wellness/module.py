@@ -4,6 +4,7 @@ Skeleton stage: owns the count and the brief, while the add/retrieve handlers
 still live in the chat router. Moving them here is step two of the migration.
 """
 import datetime
+import os
 
 from modules import Module
 
@@ -43,6 +44,20 @@ def counts():
 class Wellness(Module):
     id = "wellness"
     label = "Health"
+
+    def standing_context(self):
+        """Rules that must be present on every turn, not just when retrieved.
+
+        Kept in ~/.jeeves/health-rules.md so he can tune the wording without a
+        code change, and outside the repository because it is his.
+        """
+        path = os.path.expanduser("~/.jeeves/health-rules.md")
+        try:
+            with open(path) as f:
+                text = f.read().strip()
+            return text[:4000]
+        except OSError:
+            return ""
 
     def capabilities(self):
         return ("wellness entries you log \u2014 food, symptoms, mood, medication, sleep \u2014 "
