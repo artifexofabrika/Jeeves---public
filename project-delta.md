@@ -35,8 +35,10 @@ bridge; `lake_ingest.py` as a one-shot.
 scheduler exists); `/settings` (blueprint never registered); `/email` (stub); `/trading_feedback` (no
 registered handler); the approval-signal files (nothing reads them).
 
-**Memory.** Estimated 1.5–2.1 GB resident, ~2.8 GB peak during a lake query. **Not yet measured on
-the target board** — that is milestone M2.
+**Memory.** Measured on the target board 2026-11-29 with `llama-server` (Qwen2.5-3B, 3.48 GB)
+resident: `jeeves_web.py` sits at **73.9 MB idle**, rising to **508 MB** after the first
+lake-aware request loads `sentence-transformers`/PyTorch. Board had 2339 MB available before the
+start and 1980 MB after, with `free` down to 86 MB — the estimates in `PROJECT-STATE.md` §2 hold.
 
 Evidence for all of the above: `PROJECT-STATE.md` §1–§3.
 
@@ -57,8 +59,8 @@ server running alongside the first.
 |---|---|---|---|
 | M0 | Read-only audit of record | **MET** | `PROJECT-STATE.md`, 2026-11-23 |
 | M1 | Documentation protocol in place | **MET** | This file set |
-| M2 | Boots cleanly on the target board | **ACTIVE** | Port off 5000; TLS path out of `/home/jeeves/ssl`; one lake-path constant instead of seven hardcoded strings; then record `free -m` with `llama-server` resident |
-| M3 | TLS trusted by phone and tablet | UNMET | mkcert internal CA already in use on other projects; install root on each device |
+| M2 | Boots cleanly on the target board | **MET** | `compileall` clean on all 31 modules; entry point serves **HTTP 200 on https://192.168.100.2:8443**; TLS guard exits 1 naming missing files; RSS measured 73.9 MB → 508 MB. Required one fix: an `IndentationError` at `jeeves_web.py:545` inherited from `98aeb4b` |
+| M3 | TLS trusted by phone and tablet | **ACTIVE** | mkcert cert issued for `koorsus`, `192.168.100.2`, `localhost`, `127.0.0.1`, valid to 2029-03-01; chain verified with `--cacert rootCA.pem`. Remaining: install `~/ssl/rootCA.pem` as a trusted root on the phone and tablet |
 | M4 | Auth, CSRF and interface binding | UNMET | Session auth, CSRF tokens on all POSTs, bind to the tunnel interface rather than `0.0.0.0` |
 | M5 | Backup that restores | UNMET | Two USB drives in rotation, LUKS, scheduled; Chroma-safe snapshot; one successful restore test; alert on failure |
 | M6 | PWA replaces Telegram | UNMET | Single UI shell + manifest + service worker; approvals queue; delete the Telegram bridge and its token from config |
@@ -152,6 +154,27 @@ are settled by name now and applied when M7 lands: `crypto_sim.py` → `jeeves_c
 `trading_advisor.py` → `jeeves_stock_advisor.py`.
 
 ## Session log
+
+### 2026-11-29 — Session 2: first real boot on the board
+
+The entry point had never run. `py_compile` on first execution found an `IndentationError` at
+`jeeves_web.py:545` — an `else:` branch containing only a comment — present in the published
+commit `98aeb4b`. Removed the dead branch; `compileall` then passed on all 31 modules.
+
+`pycoingecko` was the only missing dependency; the venv already had Flask 3.1.3, ChromaDB 1.5.9,
+sentence-transformers 6.1.0 and **torch 2.14.1+cpu**, so embeddings run on CPU regardless of board.
+
+Measured on the target board: HTTP 200 on 8443 with TLS off, then mkcert certificates issued into
+`~/ssl` and HTTPS verified through the real chain. Idle RSS 73.9 MB, 508 MB after the first
+lake-aware request. Stopped the test process afterwards to leave the shared board's memory free.
+
+Also fixed the transport, which had been corrupting diffs: Windows CRLF was making every file look
+fully rewritten. Added `.gitattributes` with `* text=auto eol=lf` so normalisation happens at
+`git add` instead of in a `sed` step I would otherwise have to remember.
+
+**Open.** Root CA still needs installing on the phone and tablet (M3). The three `.service` files
+still say `User=drinrin`/`/home/drinrin` and cannot start on this board — needs a sudo install, and
+is not yet a milestone row.
 
 ### 2026-11-23 — Session 1: audit, board sizing, protocol
 
