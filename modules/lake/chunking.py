@@ -106,9 +106,12 @@ def chunk_text(text, max_tokens=None, overlap_tokens=None):
     def flush():
         nonlocal current, current_tokens
         if current:
-            body = " ".join(current)
+            # Newlines, not spaces: tables and bullet lists must survive into
+            # the chunk. Collapsed into prose they are unreadable to a small
+            # model, which then answers "no record" while holding the figure.
+            body = "\n".join(current)
             if current_heading:
-                body = f"{current_heading} {body}"
+                body = f"{current_heading}\n{body}"
             chunks.append(body)
         current = []
         current_tokens = 0

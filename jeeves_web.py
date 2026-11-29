@@ -573,10 +573,11 @@ def chat():
     # Lake retrieval
     lake_context = ""
     try:
-        snippets, best_score = lake_utils.query_lake(user_msg, n=3)
-        # RRF scores are not on the old distance scale, so the previous 0.6
-        # cut-off was meaningless: any hit counts, and three are offered so a
-        # two-part question can be answered from two records.
+        snippets, best_score = lake_utils.query_lake(user_msg, n=2)
+        # Two, not three. Measured on this board: with three chunks the 3B
+        # model loses the thread and denies holding a figure it was shown;
+        # with two it answers both single-fact and two-part questions. Revisit
+        # when the model tier goes up (M10).
         if snippets:
             lake_context = "🌊 Private knowledge lake results:\n" + "\n\n".join(snippets)
     except:
@@ -614,7 +615,15 @@ def chat():
     # No else branch: the graph summary is added only for personal queries.
 
     if all_context:
-        user_msg = f"{self_knowledge()}\n\nUsing ONLY the information provided below, answer the user's question. If the information does not contain the answer, say so. Keep the reply warm and conversational.\n\n{all_context}\n\nUser question: {user_msg}"
+        user_msg = (
+            f"{self_knowledge()}\n\n"
+            "Using ONLY the records below, answer the question. If a figure, date, dose or unit "
+            "appears in them, quote it exactly and do not round it. Never reply that you have no "
+            "record when records are shown below. Where two records disagree, prefer the one whose "
+            "source is named health-handoff-current. Only if the records genuinely lack the answer, "
+            "say so plainly. One or two sentences, warm but factual.\n\n"
+            f"{all_context}\n\nUser question: {user_msg}"
+        )
     else:
         user_msg = f"{self_knowledge()}\n\nYou hold no records relevant to this question. Answer in one or two sentences: say plainly that you have nothing recorded on it yet, and if it is the kind of thing you do keep, mention how he can add it. Do not invent content and do not claim you lack the capability.\n\nUser question: {user_msg}"
 

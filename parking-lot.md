@@ -37,6 +37,8 @@ starts", not "next month". Severity is a guess, not a promise: LOW means "no use
 | PL-26 | Wellness entries store the raw command text, prefix included ("add to wellness two eggs...") | Cosmetic, and it pollutes later search | Next touch of the wellness handler | LOW |
 | PL-27 | Lake ingest failures surface only as a redirect message (a `NameError` hid inside it for one cycle) | Caught only because the ingest was tested end to end | Next touch of the lake route: log the traceback | MED |
 | PL-28 | Existing lake content was chunked by the old character splitter, so it has no heading prefixes and retrieval quality is capped | Re-ingesting would improve it, but the source documents must be found first | When the documents behind `Demo_Labeler_Manual.txt` and `midwest_precision.txt` are located | MED |
+| PL-29 | Source precedence is prompt-level only: the export and the handoff disagree in places, and "prefer health-handoff-current" is instruction, not enforcement | It has held on every test so far, but a silent wrong number is exactly the failure this project cannot afford | Before launch, or at the first conflicting answer that matters | HIGH |
+| PL-30 | The 3B model denies facts when given three chunks; correct answers return at one or two | Worked around by retrieving two; the real fix is a larger model | On the NX / 7B milestone (M10) | HIGH |
 
 **Not parked, deliberately:** the unauthenticated dashboard, the missing loss limit, the silent 8081
 failures and the three coexisting crypto paths are mission-critical and live in `PROJECT-DELTA.md`
