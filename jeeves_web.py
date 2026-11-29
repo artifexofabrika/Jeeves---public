@@ -552,9 +552,12 @@ def chat():
     # Lake retrieval
     lake_context = ""
     try:
-        snippets, best_score = lake_utils.query_lake(user_msg, n=1)
-        if snippets and best_score < 0.6:
-            lake_context = "🌊 Private knowledge lake results:\n" + "\n".join(snippets)
+        snippets, best_score = lake_utils.query_lake(user_msg, n=3)
+        # RRF scores are not on the old distance scale, so the previous 0.6
+        # cut-off was meaningless: any hit counts, and three are offered so a
+        # two-part question can be answered from two records.
+        if snippets:
+            lake_context = "🌊 Private knowledge lake results:\n" + "\n\n".join(snippets)
     except:
         pass
 

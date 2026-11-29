@@ -46,9 +46,10 @@ _PAGE = """<!DOCTYPE html>
 </div>
 <div class="card">
   <h1>Add to the lake</h1>
-  <form method="post" action="/lake/ingest">
+  <form method="post" action="/lake/ingest" enctype="multipart/form-data">
     <input name="source" placeholder="Source name, e.g. bloodwork-2026-11 or stoic-notes" value="">
-    <textarea name="text" placeholder="Paste text to ingest. Plain text or markdown; it will be chunked and embedded locally."></textarea>
+    <input type="file" name="file" accept=".txt,.md,.markdown,.csv,.pdf,.docx">
+    <textarea name="text" placeholder="Or paste text to ingest. Upload takes precedence if both are given."></textarea>
     <button type="submit">Ingest</button>
   </form>
   <div class="muted">Embedding runs on this machine. Large documents take a while; nothing leaves the board.
@@ -121,7 +122,26 @@ class DataLake(Module):
         @bp.route("/lake/ingest", methods=["POST"])
         def lake_ingest():
             text = (request.form.get("text") or "").strip()
-            source = (request.form.get("source") or "manual").strip()
+            source = (request.form.get("source") or "").strip()
+            upload = request.files.get("file")
+            if upload and upload.filename:
+                import tempfile
+                from modules.lake import extract as _extract
+                suffix = os.path.splitext(upload.filename)[1].lower()
+                tmp = tempfile.NamedTemporaryFile(delete=False, suffix=suffix)
+                upload.save(tmp.name)
+                try:
+                    text = _extract.extract(tmp.name)
+                except ValueError as exc:
+                    return redirect(f"/lake?msg={str(exc).replace(' ', '+')}")
+                finally:
+                    try:
+                        os.unlink(tmp.name)
+                    except OSError:
+                        pass
+                source = source or os.path.splitext(upload.filename)[0]
+            if not source:
+                source = "manual"
             if not text:
                 return redirect("/lake?msg=Nothing+to+ingest.")
             if len(text) > 60000:
