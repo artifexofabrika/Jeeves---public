@@ -26,6 +26,10 @@ starts", not "next month". Severity is a guess, not a promise: LOW means "no use
 | PL-15 | Chroma directory is plaintext with no export path | Blocked behind M4/M5 auth and encryption decisions | During M5 | HIGH→promoted if lake holds health data before then |
 | PL-16 | Behaviour when the tunnel drops: PWA offline handling, queued writes, stale cache of health data | Depends on the PWA existing | During M6 | MED |
 | PL-17 | Mass rename of surviving modules to `jeeves_<domain>_<role>.py` (21 files plus every importer) | Renaming files that M6/M7 will delete is wasted diff; new files already conform | As a byproduct of the M6/M7 deletions, not as its own task | LOW |
+| PL-18 | `torch 2.14.1+cpu` — embeddings run on CPU, never the GPU, on every board | Correct for now; swapping to a CUDA build risks the shared venv | When lake latency becomes the bottleneck, or on the NX rebuild | MED |
+| PL-19 | `jeeves-env` is shared with Client-Demo, which is serving on port 5000 | A dedicated venv is cleaner but a pip `torch` on aarch64 is the wrong wheel | When the board stops having to run both products | MED |
+| PL-20 | 355 pending OS updates, incl. 333 security | Not mid-milestone work, and a reboot would drop the running products | A maintenance window with the other services stopped | HIGH |
+| PL-21 | Add a syntax gate (one `compileall` line) to the push routine | The only reason the `else`-bug survived to a live board is that nothing checked | Next time the commit routine is touched | LOW |
 
 **Not parked, deliberately:** the unauthenticated dashboard, the missing loss limit, the silent 8081
 failures and the three coexisting crypto paths are mission-critical and live in `PROJECT-DELTA.md`

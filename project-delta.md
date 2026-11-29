@@ -70,6 +70,7 @@ server running alongside the first.
 | M10 | NX 16GB and 7B validation | DEFERRED | Commercial decision; arithmetic in audit §2 |
 | M11 | 14B on AGX 32GB | OUT OF SCOPE | Launch does not require it |
 | M12 | VPN substrate decision | **BLOCKED** | Needs one fact: does the ISP provide a public IPv4, or is it CGNAT? |
+| M13 | Systemd units match the board and are installed | **BLOCKED** | All three `.service` files say `User=drinrin` / `/home/drinrin`; the board runs as `jeeves` / `/home/jeeves`. Files can be corrected without privilege; `systemctl enable` needs sudo |
 
 ### M2 — boot and measurement checklist
 
