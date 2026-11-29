@@ -60,10 +60,10 @@ server running alongside the first.
 | M0 | Read-only audit of record | **MET** | `PROJECT-STATE.md`, 2026-11-23 |
 | M1 | Documentation protocol in place | **MET** | This file set |
 | M2 | Boots cleanly on the target board | **MET** | `compileall` clean on all 31 modules; entry point serves **HTTP 200 on https://192.168.100.2:8443**; TLS guard exits 1 naming missing files; RSS measured 73.9 MB → 508 MB. Required one fix: an `IndentationError` at `jeeves_web.py:545` inherited from `98aeb4b` |
-| M3 | TLS trusted by phone and tablet | **ACTIVE** | mkcert cert issued for `koorsus`, `192.168.100.2`, `localhost`, `127.0.0.1`, valid to 2029-03-01; chain verified with `--cacert rootCA.pem`. Remaining: install `~/ssl/rootCA.pem` as a trusted root on the phone and tablet |
+| M3 | TLS trusted by phone and tablet | **DEFERRED** | Not needed while access is local to the board. mkcert cert already exists in `~/ssl` if it is ever wanted |
 | M4 | Auth, CSRF and interface binding | UNMET | Session auth, CSRF tokens on all POSTs, bind to the tunnel interface rather than `0.0.0.0` |
 | M5 | Backup that restores | UNMET | Two USB drives in rotation, LUKS, scheduled; Chroma-safe snapshot; one successful restore test; alert on failure |
-| M6 | PWA replaces Telegram | UNMET | Single UI shell + manifest + service worker; approvals queue; delete the Telegram bridge and its token from config |
+| M6 | PWA replaces Telegram | **DEFERRED** | Dropped for the first launch (2026-11-29). Telegram stays retired on privacy grounds; how remote access works is an open question, not a milestone |
 | M7 | One crypto execution path with real limits | UNMET | Choose paper-sim or broker+adapters, delete the others; enforce caps in the execution path; approval gate |
 | M8 | Shipping model tier | UNMET | 3B–4B within 8 GB; embedding model cached at module scope; summariser attached to a model server that actually runs |
 | M9 | Installable by someone else | UNMET | `requirements.txt`, install doc, first tests |
