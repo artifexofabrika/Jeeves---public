@@ -10,6 +10,11 @@ Read `PHILOSOPHY.md` first (what it is and what it must never do), then `PROJECT
 |---|---|
 | Working copy (authority) | `C:\Users\drinr\Desktop\Jeeves` on the Windows box |
 | Deployed copy | `/home/jeeves/jeeves` on the Jetson (`koorsus`, `192.168.100.2`) |
+
+**Exact filenames, and keep the case.** Uppercase: `PHILOSOPHY.md`, `ARCHITECTURE.md`,
+`HANDOVER.md`, `NEXT-SESSION-PROMPT.md`, `README.md`. Lowercase: `project-delta.md`,
+`project-state.md`, `parking-lot.md`. `scp` with the wrong case silently creates a second file on
+Linux — this has already forked the philosophy document and duplicated the parking lot once each.
 | Git remote | `github.com/artifexofabrika/Jeeves---public`, SSH key already on the Jetson |
 | Service | `jeeves-web.service` — `User=jeeves`, venv interpreter, `EnvironmentFile=-~/.env` |
 | Port | **8443**, TLS with mkcert certs in `~/ssl/` |
