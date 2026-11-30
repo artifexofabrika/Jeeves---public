@@ -43,21 +43,25 @@ import hmac, secrets
 from flask import session, redirect, url_for
 
 PASSWORD = os.getenv("JEEVES_PASSWORD", "")
-_SECRET_FILE = os.path.expanduser("~/.jeeves_secret")
 
-def _load_secret():
-    if os.getenv("JEEVES_SECRET"):
-        return os.getenv("JEEVES_SECRET")
-    if os.path.exists(_SECRET_FILE):
-        with open(_SECRET_FILE) as f:
-            return f.read().strip()
-    s = secrets.token_hex(32)
-    fd = os.open(_SECRET_FILE, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w") as f:
-        f.write(s)
-    return s
+import jeeves_auth
 
-app.secret_key = _load_secret()
+# Bootstrap: if a password was supplied by environment and no verifier exists
+# yet, hash it once and from then on the environment value is not needed.
+if PASSWORD and not jeeves_auth.has_password():
+    try:
+        jeeves_auth.set_password(PASSWORD, strict=False)
+        print("Auth: password verifier created from JEEVES_PASSWORD.")
+    except ValueError as exc:
+        print(f"Auth: could not use JEEVES_PASSWORD: {exc}")
+
+app.secret_key = jeeves_auth.session_secret()
+app.config.update(
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SAMESITE="Lax",
+    SESSION_COOKIE_SECURE=True,
+    PERMANENT_SESSION_LIFETIME=datetime.timedelta(hours=12),
+)
 
 
 def _store_counts():
@@ -175,6 +179,15 @@ LOGIN_HTML = """<!DOCTYPE html>
 
 @app.before_request
 def _require_login():
+    # CSRF: a browser will send Origin on cross-site POSTs. Refuse any POST
+    # whose origin is not this host. Requests with no Origin (curl, scripts)
+    # are allowed, because only a browser can be tricked into sending them.
+    if request.method == "POST":
+        origin = request.headers.get("Origin") or request.headers.get("Referer") or ""
+        if origin:
+            host = origin.split("//")[-1].split("/")[0]
+            if host != request.host:
+                return jsonify({"reply": "Cross-site request refused."}), 403
     if request.path in ("/login", "/favicon.png"):
         return None
     if session.get("ok"):
@@ -186,16 +199,23 @@ def _require_login():
 @app.route("/login", methods=["GET", "POST"])
 def login():
     error = ""
+    ip = (request.headers.get("X-Forwarded-For", request.remote_addr or "?")).split(",")[0].strip()
     if request.method == "POST":
-        supplied = request.form.get("password", "")
-        if not PASSWORD:
-            error = "No password is set on the server."
-        elif hmac.compare_digest(supplied, PASSWORD):
-            session["ok"] = True
-            session.permanent = True
-            return redirect(url_for("index"))
+        if jeeves_auth.is_locked(ip):
+            error = f"Too many attempts. Try again in {jeeves_auth.lock_remaining(ip) // 60 + 1} minutes."
         else:
-            error = "Incorrect password."
+            supplied = request.form.get("password", "")
+            if not jeeves_auth.has_password():
+                error = "No password is set on the server yet."
+            elif jeeves_auth.verify(supplied):
+                jeeves_auth.clear_failures(ip)
+                session.clear()
+                session["ok"] = True
+                session.permanent = True
+                return redirect(url_for("index"))
+            else:
+                jeeves_auth.record_failure(ip)
+                error = "Incorrect password."
     return render_template_string(LOGIN_HTML, error=error)
 
 @app.route("/logout")

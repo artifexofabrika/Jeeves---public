@@ -43,6 +43,21 @@ _PAGE = """<!DOCTYPE html>
   <div class="hint">Saved to <code>~/.jeeves/settings.json</code>, outside the repository.
   Changes apply to the next reply. <a href="/">Back to the chat</a></div>
 </div>
+<div class="card">
+  <h1>Password</h1>
+  {% if msg %}<div class="hint" style="color:#c0a878">{{ msg }}</div>{% endif %}
+  <form method="post" action="/settings/password">
+    <label>Current password</label>
+    <input type="password" name="current" autocomplete="current-password">
+    <label>New password (at least 8 characters)</label>
+    <input type="password" name="new" autocomplete="new-password">
+    <label>Repeat new password</label>
+    <input type="password" name="confirm" autocomplete="new-password">
+    <button type="submit">Change password</button>
+  </form>
+  <div class="hint">Stored only as a scrypt verifier in <code>~/.jeeves/auth.json</code>; the password
+  itself is never written anywhere. Five wrong attempts locks that address out for fifteen minutes.</div>
+</div>
 </body></html>"""
 
 
@@ -102,7 +117,28 @@ class Settings(Module):
                 })
                 return redirect("/settings")
             from flask import render_template_string
-            return render_template_string(_PAGE, s=identity())
+            return render_template_string(_PAGE, s=identity(),
+                                          msg=request.args.get("msg", ""))
+
+        @bp.route("/settings/password", methods=["POST"])
+        def settings_password():
+            import jeeves_auth
+            from flask import session as _session
+            current = request.form.get("current", "")
+            new = request.form.get("new", "")
+            confirm = request.form.get("confirm", "")
+            if not jeeves_auth.verify(current):
+                return redirect("/settings?msg=Current+password+is+incorrect.")
+            if new != confirm:
+                return redirect("/settings?msg=The+two+new+passwords+do+not+match.")
+            try:
+                jeeves_auth.set_password(new)
+            except ValueError as exc:
+                return redirect("/settings?msg=" + str(exc).replace(" ", "+"))
+            jeeves_auth.rotate_session_secret()
+            _session.clear()
+            _session["ok"] = True
+            return redirect("/settings?msg=Password+changed.+Other+sessions+signed+out.")
 
         app.register_blueprint(bp)
 

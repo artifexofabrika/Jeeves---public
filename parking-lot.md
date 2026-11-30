@@ -39,6 +39,9 @@ starts", not "next month". Severity is a guess, not a promise: LOW means "no use
 | PL-28 | Existing lake content was chunked by the old character splitter, so it has no heading prefixes and retrieval quality is capped | Re-ingesting would improve it, but the source documents must be found first | When the documents behind `Demo_Labeler_Manual.txt` and `midwest_precision.txt` are located | MED |
 | PL-29 | Source precedence is prompt-level only: the export and the handoff disagree in places, and "prefer health-handoff-current" is instruction, not enforcement | It has held on every test so far, but a silent wrong number is exactly the failure this project cannot afford | Before launch, or at the first conflicting answer that matters | HIGH |
 | PL-30 | The 3B model denies facts when given three chunks; correct answers return at one or two | Worked around by retrieving two; the real fix is a larger model | On the NX / 7B milestone (M10) | HIGH |
+| PL-31 | No password recovery path: a forgotten password means editing `~/.jeeves/auth.json` from a shell, and five wrong attempts locks an address out for 15 minutes | Acceptable for an appliance the owner has physical access to | If a reset is ever needed without shell access | MED |
+| PL-32 | `JEEVES_PASSWORD` remains in `~/.env` in plaintext, now used only for first-run bootstrap | Removing it is safe once `auth.json` exists, and worth doing | Whenever he next edits `~/.env` | MED |
+| PL-33 | No second factor (TOTP) on the login | One password in a vault was the explicit design | If the appliance is ever reachable from outside the LAN | LOW |
 
 **Not parked, deliberately:** the unauthenticated dashboard, the missing loss limit, the silent 8081
 failures and the three coexisting crypto paths are mission-critical and live in `PROJECT-DELTA.md`
