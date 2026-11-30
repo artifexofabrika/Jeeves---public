@@ -49,7 +49,7 @@ _PAGE = """<!DOCTYPE html>
   <h1>Add to the lake</h1>
   <form method="post" action="/lake/ingest" enctype="multipart/form-data">
     <input name="source" placeholder="Source name, e.g. bloodwork-2026-11 or stoic-notes" value="">
-    <input type="file" name="file" accept=".txt,.md,.markdown,.csv,.pdf,.docx">
+    <input type="file" name="file" multiple accept=".txt,.md,.markdown,.csv,.pdf,.docx,.odt">
     <textarea name="text" placeholder="Or paste text to ingest. Upload takes precedence if both are given."></textarea>
     <button type="submit">Ingest</button>
   </form>
@@ -127,17 +127,25 @@ class DataLake(Module):
 
         @bp.route("/lake/ingest", methods=["POST"])
         def lake_ingest():
-            text = (request.form.get("text") or "").strip()
-            source = (request.form.get("source") or "").strip()
-            upload = request.files.get("file")
-            if upload and upload.filename:
-                import tempfile
-                from modules.lake import extract as _extract
+            import tempfile
+            from modules.lake import chunking as _chunking
+            from modules.lake import extract as _extract
+            import datetime as _dt
+            import uuid as _uuid
+            import lake_utils
+
+            source_field = (request.form.get("source") or "").strip()
+            pasted = (request.form.get("text") or "").strip()
+            uploads = [f for f in request.files.getlist("file") if f and f.filename]
+
+            # (text, source) pairs: every uploaded file, plus any pasted text.
+            jobs = []
+            for upload in uploads:
                 suffix = os.path.splitext(upload.filename)[1].lower()
                 tmp = tempfile.NamedTemporaryFile(delete=False, suffix=suffix)
                 upload.save(tmp.name)
                 try:
-                    text = _extract.extract(tmp.name)
+                    body = _extract.extract(tmp.name)
                 except ValueError as exc:
                     return redirect(f"/lake?msg={str(exc).replace(' ', '+')}")
                 finally:
@@ -145,30 +153,33 @@ class DataLake(Module):
                         os.unlink(tmp.name)
                     except OSError:
                         pass
-                source = source or os.path.splitext(upload.filename)[0]
-            if not source:
-                source = "manual"
-            if not text:
+                name = source_field or os.path.splitext(upload.filename)[0]
+                if len(uploads) > 1 and source_field:
+                    name = f"{source_field}-{os.path.splitext(upload.filename)[0]}"
+                jobs.append((body, name))
+            if pasted:
+                jobs.append((pasted, source_field or "manual"))
+            if not jobs:
                 return redirect("/lake?msg=Nothing+to+ingest.")
-            if len(text) > 60000:
-                text = text[:60000]
+
             try:
-                from modules.lake import chunking as _chunking
-                import datetime as _dt
-                import uuid as _uuid
-                import lake_utils
                 col = lake_utils.lake_collection("memory_lake")
-                pieces = _chunking.chunk_text(text)
-                ids, docs, metas = [], [], []
-                for i, piece in enumerate(pieces):
-                    ids.append(f"{source}_{_uuid.uuid4().hex[:8]}")
-                    docs.append(piece)
-                    metas.append({"source": source, "chunk_id": i,
-                                  "date": _dt.datetime.now().isoformat(),
-                                  "tags": ""})
-                if ids:
-                    col.add(ids=ids, documents=docs, metadatas=metas)
-                return redirect(f"/lake?msg=Ingested+{len(ids)}+chunks+from+{source}.")
+                done = []
+                for body, name in jobs:
+                    body = body[:120000]
+                    pieces = _chunking.chunk_text(body)
+                    ids, docs, metas = [], [], []
+                    for i, piece in enumerate(pieces):
+                        ids.append(f"{name}_{_uuid.uuid4().hex[:8]}")
+                        docs.append(piece)
+                        metas.append({"source": name, "chunk_id": i,
+                                      "date": _dt.datetime.now().isoformat(),
+                                      "tags": ""})
+                    if ids:
+                        col.add(ids=ids, documents=docs, metadatas=metas)
+                    done.append(f"{name} ({len(ids)})")
+                msg = "Ingested " + ", ".join(done)
+                return redirect("/lake?msg=" + msg.replace(" ", "+"))
             except Exception as exc:  # noqa: BLE001
                 return redirect(f"/lake?msg=Ingest+failed:+{type(exc).__name__}")
 

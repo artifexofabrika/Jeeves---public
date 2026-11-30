@@ -36,6 +36,24 @@ def _docx(path):
     return "\n\n".join(parts)
 
 
+def _odt(path):
+    from odf.opendocument import load
+    from odf import text as odf_text, teletype, table as odf_table
+    doc = load(str(path))
+    parts = []
+    for para in doc.getElementsByType(odf_text.P):
+        text = teletype.extractText(para).strip()
+        if text:
+            parts.append(text)
+    for tbl in doc.getElementsByType(odf_table.Table):
+        for row in tbl.getElementsByType(odf_table.TableRow):
+            cells = [teletype.extractText(c).strip() for c in row.getElementsByType(odf_table.TableCell)]
+            cells = [c for c in cells if c]
+            if cells:
+                parts.append(" | ".join(cells))
+    return "\n\n".join(parts)
+
+
 EXTRACTORS = {
     ".txt": _txt,
     ".md": _txt,
@@ -43,6 +61,7 @@ EXTRACTORS = {
     ".csv": _txt,
     ".pdf": _pdf,
     ".docx": _docx,
+    ".odt": _odt,
 }
 
 SUPPORTED = ", ".join(sorted(EXTRACTORS))
