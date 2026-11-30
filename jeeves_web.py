@@ -1,5 +1,5 @@
 import os, datetime, re, json, subprocess, requests, sys
-from flask import Flask, render_template_string, request, jsonify, send_file
+from flask import Flask, render_template_string, request, jsonify, send_file, Response
 import crypto_sim, trading_advisor, config, lake_utils, web_search, personal_graph
 import chromadb
 from chromadb.utils import embedding_functions
@@ -337,15 +337,29 @@ spk.addEventListener("click", function () {
   if (!speakOn && window.speechSynthesis) window.speechSynthesis.cancel();
 });
 
-function say(text) {
-  if (!speakOn || !window.speechSynthesis || !text) return;
+function browserSay(text) {
+  if (!window.speechSynthesis || !text) return;
   window.speechSynthesis.cancel();
   var u = new SpeechSynthesisUtterance(text);
   u.voice = voice || pickVoice();
   u.rate = 0.94;
   u.pitch = 0.95;
-  u.volume = 1.0;
   window.speechSynthesis.speak(u);
+}
+
+var player = null;
+function say(text) {
+  if (!speakOn || !text) return;
+  // Piper on the board first: real voice, no cloud. The browser engine is a
+  // fallback only, for the case where the endpoint is unavailable.
+  try {
+    if (player) { player.pause(); player = null; }
+    player = new Audio("/tts?text=" + encodeURIComponent(text.slice(0, 900)));
+    var p = player.play();
+    if (p && p.catch) p.catch(function () { browserSay(text); });
+  } catch (e) {
+    browserSay(text);
+  }
 }
 
 function add(cls, text) {
@@ -421,6 +435,37 @@ def index():
     addr = (ident.get("user_address") or "sir").replace("<", "").replace(">", "")
     html = html.replace("Good day, sir.", f"Good day, {addr}.")
     return render_template_string(html)
+
+
+@app.route("/tts")
+def tts():
+    """Speak text on this machine with Piper. Nothing leaves the board."""
+    text = (request.args.get("text") or "").strip()
+    if not text:
+        return Response("no text", status=400, mimetype="text/plain")
+    text = text[:900]
+    model = os.path.expanduser("~/.jeeves/voices/en_GB-alan-medium.onnx")
+    piper_bin = "/home/jeeves/jeeves-env/bin/piper"
+    if not (os.path.exists(model) and os.path.exists(piper_bin)):
+        return Response("voice unavailable", status=503, mimetype="text/plain")
+    import subprocess
+    import tempfile
+    fd, path = tempfile.mkstemp(suffix=".wav")
+    os.close(fd)
+    try:
+        subprocess.run([piper_bin, "-m", model, "-f", path],
+                       input=text.encode("utf-8"), timeout=45,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
+        with open(path, "rb") as f:
+            audio = f.read()
+        return Response(audio, mimetype="audio/wav")
+    except Exception as exc:  # noqa: BLE001
+        return Response(f"tts failed: {type(exc).__name__}", status=503, mimetype="text/plain")
+    finally:
+        try:
+            os.unlink(path)
+        except OSError:
+            pass
 
 
 @app.route("/modules")
