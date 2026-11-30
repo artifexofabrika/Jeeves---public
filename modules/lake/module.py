@@ -27,6 +27,7 @@ _PAGE = """<!DOCTYPE html>
         border-radius:9px; padding:10px 12px; font-size:14px; font-family:inherit; margin-bottom:10px; }
  textarea { min-height:150px; resize:vertical; }
  button { background:#c0a878; color:#16161a; border:none; border-radius:9px; padding:10px 18px; font-size:15px; font-weight:600; cursor:pointer; }
+ button.ghost { background:transparent; border:1px solid #4a3a3a; color:#e0a8a8; padding:3px 9px; font-size:12px; font-weight:400; }
  a { color:#c0a878; }
  .muted { color:#8d8a84; font-size:13px; }
  .msg { color:#c0a878; font-size:14px; margin-bottom:12px; }
@@ -38,12 +39,37 @@ _PAGE = """<!DOCTYPE html>
     <tr><th>Collection</th><th>Records</th></tr>
     {% for name, count in rows %}<tr><td>{{ name }}</td><td>{{ count }}</td></tr>{% endfor %}
   </table>
-  <h2>Sources in the knowledge lake</h2>
-  {% if sources %}
-    <table><tr><th>Source</th><th>Chunks</th></tr>
-    {% for s, n in sources %}<tr><td>{{ s }}</td><td>{{ n }}</td></tr>{% endfor %}
+  <h2>Documents in the lake</h2>
+  {% if docs %}
+    <table><tr><th>Source</th><th>Chunks</th><th></th></tr>
+    {% for s, n in docs %}
+      <tr>
+        <td>{{ s }}</td><td>{{ n }}</td>
+        <td style="text-align:right">
+          <form method="post" action="/lake/delete" style="display:inline"
+                onsubmit="return confirm('Delete every chunk from {{ s }}?')">
+            <input type="hidden" name="source" value="{{ s }}">
+            <button class="ghost" type="submit">Delete</button>
+          </form>
+        </td>
+      </tr>
+    {% endfor %}
     </table>
-  {% else %}<div class="muted">Nothing ingested yet. The lake holds only conversation records.</div>{% endif %}
+    <form method="post" action="/lake/clear_documents" style="margin-top:14px"
+          onsubmit="return confirm('Delete every ingested document? Conversation and wellness records are kept.')">
+      <button class="ghost" type="submit">Delete all documents</button>
+    </form>
+  {% else %}
+    <div class="muted">Nothing ingested yet. The lake holds only conversation and wellness records.</div>
+  {% endif %}
+  {% if internal %}
+    <h2>Internal records (not documents)</h2>
+    <table><tr><th>Record</th><th>Entries</th></tr>
+    {% for s, n in internal %}<tr><td>{{ s }}</td><td>{{ n }}</td></tr>{% endfor %}
+    </table>
+    <div class="muted">These are written by the appliance itself. Delete the conversation from the
+    Memory page; wellness entries are removed there too.</div>
+  {% endif %}
 </div>
 <div class="card">
   <h1>Add to the lake</h1>
@@ -81,8 +107,11 @@ def inventory():
     return rows
 
 
-def sources():
-    """[(source, chunk count)] for the knowledge lake."""
+INTERNAL_SOURCES = {"wellness_log.txt", "chat_log.txt", "chat_summary", "conversation"}
+
+
+def sources_all():
+    """Every source in the knowledge lake with its chunk count."""
     counts = {}
     try:
         col = _client().get_or_create_collection("memory_lake")
@@ -94,7 +123,43 @@ def sources():
             counts[name] = counts.get(name, 0) + 1
     except Exception:
         pass
-    return sorted(counts.items(), key=lambda kv: -kv[1])[:12]
+    return sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))
+
+
+def documents():
+    """Ingested documents, i.e. the things a person put there."""
+    return [(s, n) for s, n in sources_all() if s not in INTERNAL_SOURCES]
+
+
+def sources():
+    """Backwards-compatible view used by capabilities and brief."""
+    return sources_all()
+
+
+def internal_counts():
+    return [(s, n) for s, n in sources_all() if s in INTERNAL_SOURCES]
+
+
+def delete_source(name):
+    """Remove every chunk belonging to one source. Returns chunks removed."""
+    if not name:
+        return 0
+    try:
+        col = _client().get_or_create_collection("memory_lake")
+        got = col.get(where={"source": name})
+        ids = got.get("ids") or []
+        if ids:
+            col.delete(ids=ids)
+        return len(ids)
+    except Exception:
+        return 0
+
+
+def delete_all_documents():
+    removed = 0
+    for name, _ in documents():
+        removed += delete_source(name)
+    return removed
 
 
 def ingested_total():
@@ -121,10 +186,21 @@ class DataLake(Module):
         @bp.route("/lake", methods=["GET", "POST"])
         def lake_page():
             msg = request.args.get("msg", "")
-            import lake_utils
             return render_template_string(
-                _PAGE, rows=inventory(), sources=sources(), msg=msg
+                _PAGE, rows=inventory(), docs=documents(),
+                internal=internal_counts(), msg=msg
             )
+
+        @bp.route("/lake/delete", methods=["POST"])
+        def lake_delete():
+            name = request.form.get("source", "")
+            removed = delete_source(name)
+            return redirect(f"/lake?msg=Removed+{removed}+chunks+from+{name}.")
+
+        @bp.route("/lake/clear_documents", methods=["POST"])
+        def lake_clear():
+            removed = delete_all_documents()
+            return redirect(f"/lake?msg=Removed+{removed}+chunks+of+ingested+documents.")
 
         @bp.route("/lake/ingest", methods=["POST"])
         def lake_ingest():
