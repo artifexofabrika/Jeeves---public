@@ -1384,8 +1384,6 @@ def favicon():
 
 from persona_module import persona_bp
 app.register_blueprint(persona_bp)
-from dashboard_module import dashboard_bp
-app.register_blueprint(dashboard_bp)
 
 @app.route('/api/recent_trades')
 def api_recent_trades():
