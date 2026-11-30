@@ -29,16 +29,23 @@ him ask three times.
 ≈ 7.4 GB. Storage is a 256 GB NVMe SSD; the SD card that failed has been removed from service. A
 2 TB option exists. Production units are specified at 1 TB minimum.
 
-**Software.** Branch `main`, 47 tracked files, 31 Python modules (28 at root, 3 under `adapters/`).
-No tests. No `requirements.txt`. Dormant.
+**Software.** Branch `main`. 25 Python modules at root plus `modules/` with seven module packages.
+No automated tests; verification is `compileall` plus curl against the running service. Runs as
+`jeeves-web.service` on port 8443 with mkcert TLS.
 
-**Runs.** `jeeves_web.py` on port 5000 over hardcoded TLS, with persona, wellness and dashboard
-blueprints; `llama-server` on 8080 serving Llama-3.2-1B-Instruct Q4_K_M at 2048 context; the Telegram
-bridge; `lake_ingest.py` as a one-shot.
+**Runs.** Modular Flask app (`modules/`: lake, wellness, memory, settings, plus crypto/stocks/email
+stubs), chat UI with persistent transcript, local Piper speech out (`/tts`) and local Whisper speech
+in (`/stt`), Qwen2.5-3B on 8080 for generation, ChromaDB lake with hybrid retrieval and authority
+weighting, health page with weight trend and editable standing rules, hashed single-user auth with
+lockout and CSRF checks.
 
-**Does not run.** Anything expecting a model on port 8081 (five modules); every trading advisor (no
-scheduler exists); `/settings` (blueprint never registered); `/email` (stub); `/trading_feedback` (no
-registered handler); the approval-signal files (nothing reads them).
+**Does not run.** Crypto and stock trading (deleted with `dashboard_module.py`; rebuilding under
+M7). Email (module is a stub; a working IMAP implementation sits unused in `email_skill.py`).
+Wearable import. Anything requiring a cloud service.
+
+**Memory.** Measured 2026-11-29: `jeeves_web.py` at 73.9 MB idle, 508 MB after the first
+lake-aware request loads `sentence-transformers`. Piper adds ~200 MB per synthesis process,
+`faster-whisper` holds ~500 MB once loaded.
 
 **Memory.** Measured on the target board 2026-11-29 with `llama-server` (Qwen2.5-3B, 3.48 GB)
 resident: `jeeves_web.py` sits at **73.9 MB idle**, rising to **508 MB** after the first
@@ -189,6 +196,35 @@ are settled by name now and applied when M7 lands: `crypto_sim.py` → `jeeves_c
 `trading_advisor.py` → `jeeves_stock_advisor.py`.
 
 ## Session log
+
+### 2026-11-30 — Session 4: from dormant to usable
+
+Started from a repo whose entry point could not even parse. Ended with a working appliance.
+
+Module tree built and migrated: `settings`, `wellness`, `lake`, `memory`, with honest stubs for
+crypto, stocks and email. Sidebar, capabilities and greeting brief are all derived from what loads.
+
+Lake: ARKIV's token-based chunker and hybrid retriever ported in, source authority weighting added,
+file uploads across txt/md/csv/json/log/html/pdf/docx/doc/odt/rtf, multi-file ingest, per-source
+delete and clear. Real health corpus ingested (45 chunks) and answering correctly.
+
+Voice: Piper `en_GB-alan-medium` speaking locally, `faster-whisper small.en` transcribing locally,
+microphone button, cloud voices explicitly excluded.
+
+Memory: recent statements kept verbatim after a model-based summariser invented a fact; "what did I
+tell you" answered deterministically. Transcript persisted and restored on load.
+
+Trust: scrypt verifier, lockout, CSRF origin checks, secure cookies; single-user by design, no
+password recovery, no audit trail of corrections by explicit decision.
+
+Grounding: figures in record-based answers are checked against the supplied context and refused if
+unmatched. Memory and lake management are both operable from the browser.
+
+Deleted: `dashboard_module.py`, `wellness_module.py`, `trading_blueprint.py`, `trading_routes.py`;
+899 lines of code that looked alive and was not.
+
+**Open.** The 3B remains the limiting factor (PL-30, PL-43). Trading and email are next by roadmap
+(M7, M6-era). `HANDOVER.md` carries the operational detail for whoever picks this up.
 
 ### 2026-11-29 — Session 3: modules, health corpus, auth
 

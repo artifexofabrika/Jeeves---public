@@ -1,0 +1,98 @@
+# Handover — how to work on Jeeves
+
+Read `PHILOSOPHY.md` first (what it is and what it must never do), then `PROJECT-DELTA.md`
+(where we are against the roadmap), then this. `PROJECT-STATE.md` is the frozen audit from
+2026-11-23 — evidence, not a tracker. `PARKING-LOT.md` is everything deliberately not being done.
+
+## Where things live
+
+| What | Where |
+|---|---|
+| Working copy (authority) | `C:\Users\drinr\Desktop\Jeeves` on the Windows box |
+| Deployed copy | `/home/jeeves/jeeves` on the Jetson (`koorsus`, `192.168.100.2`) |
+| Git remote | `github.com/artifexofabrika/Jeeves---public`, SSH key already on the Jetson |
+| Service | `jeeves-web.service` — `User=jeeves`, venv interpreter, `EnvironmentFile=-~/.env` |
+| Port | **8443**, TLS with mkcert certs in `~/ssl/` |
+| LLM | Qwen2.5-3B-Instruct Q4_K_M on `:8080`, ctx 2048, managed by `koorsus-llm.service` |
+| Secrets | `~/.env` (host, password) and `~/.jeeves/` — never in the repo |
+
+`~/.jeeves/` holds: `auth.json` (scrypt verifier), `session.key`, `settings.json` (identity),
+`health-rules.md` (standing rules), `memory.json` (recent statements), `transcript.jsonl`
+(conversation), `voices/` (Piper model).
+
+## The workflow that works
+
+Git only pushes **from the Jetson**. Windows is for editing.
+
+1. Edit on Windows.
+2. `scp <files> jeeves@192.168.100.2:~/jeeves/` — an explicit file list, not `-r`.
+3. On the Jetson: `cd ~/jeeves && python3 -m compileall -q .` — **never skip this**; three
+   separate incidents this session were syntax errors caught here and nowhere else.
+4. Restart: `kill -9 $(systemctl show -p MainPID --value jeeves-web)` and wait ~10 s.
+   systemd restarts it. `sudo systemctl restart jeeves-web` also works but needs a password.
+5. Verify with curl (see below), then commit and push **on the Jetson**.
+
+`.gitattributes` sets `* text=auto eol=lf`, so CRLF from Windows normalises on `git add`. Before
+that existed, every scp'd file showed as a whole-file rewrite.
+
+## Verifying, without a browser
+
+    curl -sk -c /tmp/cj -d password=<pw> -o /dev/null https://127.0.0.1:8443/login
+    curl -sk -b /tmp/cj -o /dev/null -w "%{http_code}\n" https://127.0.0.1:8443/health
+    printf '{"message":"what is my protein target"}' > /tmp/q.json
+    curl -sk -b /tmp/cj -H 'Content-Type: application/json' --data-binary @/tmp/q.json \
+         https://127.0.0.1:8443/chat
+
+Judge answers against the health documents, not against plausibility. Spoiler baseline: protein
+110–135 g/day aiming ~125, weight average ~243.5 lb, walking HR ceiling 115.
+
+## Traps that cost time this session
+
+- **`pkill -f <name>` kills its own shell** if the pattern appears later in the same command line.
+  Use the bracket form (`"[j]eeves_web"`) and keep the literal name out of the rest of the command,
+  or kill by PID from `ss -ltnp`.
+- **PowerShell quoting:** an apostrophe inside a single-quoted `ssh '...'` string breaks it. Write
+  commit messages without apostrophes.
+- **A blind replace across files** hit a `<title>` inside a Python `replace()` call and split a
+  string literal. Compile after every bulk edit.
+- **Chroma returns chunks in no promised order.** Sort by parsed date or you get an arbitrary
+  "latest".
+- **`user_msg` is reused for the assembled prompt** in `chat()`. Anything that needs the user's own
+  words must use `original_msg`.
+- **Two blueprints cannot share a name.** A collision crash-looped the service nineteen times.
+- **Swallowed exceptions cost two debugging cycles.** Prefer printing the failure.
+
+## The module contract as implemented
+
+`modules/<id>/module.py` exports `MODULE`. Base class in `modules/__init__.py`:
+
+    id, label, icon, order, path
+    register(app)          # its own blueprint
+    capabilities()         # one line, feeds self-knowledge
+    brief()                # one clause for the greeting
+    handle(text)           # return a reply to claim, else None
+    capture(text, reply)   # after every exchange, for storage
+    standing_context()     # injected into every prompt
+
+The loader sorts by `order`, the sidebar and `/modules` are generated from what loaded, and
+`standing_rules()` **composes** every module's contribution — taking the first silently dropped
+memory.
+
+Modules today: `lake`, `wellness`, `memory`, `settings`, plus stubs `crypto`, `stocks`, `email`.
+
+## What is deliberately fragile
+
+- The 3B model is the weakest part. It drops facts at three retrieved chunks (two is the working
+  setting), occasionally adds unasked sentences, and once answered from an older document against
+  something said minutes earlier. Capability questions and "what did I tell you" are answered
+  deterministically for this reason.
+- Source precedence is a hardcoded map in `modules/lake/retrieve.py` (PL-29).
+- The venv is shared with Client-Demo on port 5000 (PL-19). `torch` is CPU-only (PL-18).
+- 355 OS updates are pending, including 333 security (PL-20).
+
+## If you only do three things
+
+1. Read the Delta's current state and the parking lot, in that order.
+2. Use the appliance for a while before building. Every real fault this session came from the
+   owner's own use, not from tests.
+3. Keep the compile-then-verify loop. It has caught what review did not.
