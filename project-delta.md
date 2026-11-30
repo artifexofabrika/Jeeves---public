@@ -82,6 +82,7 @@ server running alongside the first.
 | M22 | Sidebar generated from loaded modules | **MET** | Modules declare `order` and `path`; the rail is built from the loader, so a module appears when it loads and vanishes when it fails. `/modules` returns the live list as JSON. Currently: Chat, Data Lake (10), Health (20), Settings (90) |
 | M23 | Health page | **MET** | `/health` shows entry counts and the newest 40 entries, a quick-log form, and an editor for `~/.jeeves/health-rules.md` that writes immediately with mode 600. Verified: log entry appears with timestamp and count moves; rules round-trip saves intact (1460 bytes, 8 bullets) |
 | M24 | Single-user hardened authentication | **MET** | scrypt verifier in `~/.jeeves/auth.json` (n=16384, 32-byte salt, mode 600), password never stored. Session cookie `Secure; HttpOnly; SameSite=Lax`, 12-hour life, signed by a rotating key. Lockout after 5 failures for 15 minutes per address. Cross-origin POSTs rejected with 403. Verified: correct password 302, six wrong attempts lock on the sixth, evil-origin POST refused |
+| M25 | Weight trend on the Health page | **MET** | Parses dated rows from the ingested tables and draws an inline SVG (no library, no network). Rows are sorted by parsed date because Chroma returns chunks in no guaranteed order — trusting arrival order gave the wrong "latest". Verified: 244.6 lb latest, −9.4 lb across 12 readings, matching the document (254 peak → 244.6 on 16 Nov) |
 
 ### M2 — boot and measurement checklist
 

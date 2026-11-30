@@ -28,6 +28,87 @@ def _col():
     return lake_utils.lake_collection("memory_lake")
 
 
+def _label_key(label):
+    """Chronological key for labels like 'Late Oct' or '16 Nov'."""
+    months = {"Jan": 1, "Feb": 2, "Mar": 3, "Apr": 4, "May": 5, "Jun": 6, "Jul": 7,
+              "Aug": 8, "Sep": 9, "Oct": 10, "Nov": 11, "Dec": 12}
+    parts = label.split()
+    if label.strip().lower() == "late oct":
+        return (10, 31)
+    try:
+        if len(parts) == 2 and parts[1] in months:
+            return (months[parts[1]], int(parts[0]))
+    except ValueError:
+        pass
+    return (0, 0)
+
+
+def weight_series():
+    """(label, lb) pairs in chronological order, parsed from the weight tables.
+
+    Chroma returns chunks in no guaranteed order, so the rows are sorted by
+    parsed date rather than trusted as they arrive. De-duplicated on the label,
+    because the export and the handoff repeat the same readings.
+    """
+    import re
+    rows, seen = [], set()
+    try:
+        col = _col()
+        for source in ("health-export-2026-11", "health-handoff-current"):
+            try:
+                docs = col.get(where={"source": source}).get("documents") or []
+            except Exception:
+                docs = []
+            for doc in docs:
+                for line in (doc or "").splitlines():
+                    m = re.match(r"\|\s*([A-Za-z0-9 ]{3,12}?)\s*\|\s*(\d{2,3}(?:\.\d)?)\s*\|", line)
+                    if not m:
+                        continue
+                    label = m.group(1).strip()
+                    if label.lower() == "date" or label.startswith("---"):
+                        continue
+                    if label in seen:
+                        continue
+                    seen.add(label)
+                    rows.append((label, float(m.group(2))))
+    except Exception:
+        return []
+    if not rows:
+        return []
+    year = datetime.datetime.now().year
+    rows.sort(key=lambda r: (_label_key(r[0]), r[1]))
+    # Late Oct belongs before 5 Nov, and any unparsable label sorts last.
+    return [(label, value) for label, value in rows if _label_key(label) != (0, 0)] or rows
+
+
+def weight_svg(points, width=560, height=150, pad=26):
+    """Minimal inline sparkline. No library, no network, no canvas."""
+    if len(points) < 2:
+        return ""
+    values = [v for _, v in points]
+    lo, hi = min(values) - 1.0, max(values) + 1.0
+    span = max(hi - lo, 0.1)
+    step = (width - 2 * pad) / (len(values) - 1)
+    coords = []
+    for i, v in enumerate(values):
+        x = pad + i * step
+        y = height - pad - ((v - lo) / span) * (height - 2 * pad)
+        coords.append((round(x, 1), round(y, 1)))
+    line = " ".join(f"{x},{y}" for x, y in coords)
+    dots = "".join(f'<circle cx="{x}" cy="{y}" r="2.6" fill="#c0a878"/>' for x, y in coords)
+    first, last = points[0], points[-1]
+    return (
+        f'<svg viewBox="0 0 {width} {height}" width="100%" height="{height}" '
+        f'style="background:#191920;border:1px solid #2c2c34;border-radius:10px">'
+        f'<polyline points="{line}" fill="none" stroke="#c0a878" stroke-width="2"/>'
+        f'{dots}'
+        f'<text x="{pad}" y="{height-6}" fill="#8d8a84" font-size="11">{first[0]} · {first[1]:g}</text>'
+        f'<text x="{width-pad}" y="{height-6}" fill="#8d8a84" font-size="11" text-anchor="end">'
+        f'{last[0]} · {last[1]:g}</text>'
+        f'</svg>'
+    )
+
+
 def recent_entries(limit=40):
     """Wellness entries newest first. Timestamps are ISO-ish, so lexical sort works."""
     try:
@@ -75,6 +156,15 @@ _PAGE = """<!DOCTYPE html>
   </form>
 </div>
 <div class="card">
+  <h1>Weight trend</h1>
+  {% if series %}
+    <div class="stats"><b>{{ series[-1][1]|round(1) }}</b> lb latest &middot; {{ '%+.1f'|format(delta) }} lb across {{ span }} readings</div>
+    {{ svg|safe }}
+  {% else %}
+    <div class="muted">No weight readings found in the lake yet. They appear once a document containing a dated weight table is ingested.</div>
+  {% endif %}
+</div>
+<div class="card">
   <h1>Recent entries</h1>
   <h2>Newest first</h2>
   {% if entries %}
@@ -120,10 +210,14 @@ class Wellness(Module):
 
         @bp.route("/health", methods=["GET"])
         def health_page():
+            series = weight_series()
+            delta = (series[-1][1] - series[0][1]) if len(series) > 1 else 0.0
             return render_template_string(_PAGE, msg=request.args.get("msg", ""),
                                           total=counts()[0], today=counts()[1],
                                           entries=recent_entries(40),
-                                          rules=self.standing_context())
+                                          rules=self.standing_context(),
+                                          series=series, svg=weight_svg(series),
+                                          delta=delta, span=len(series))
 
         @bp.route("/health/add", methods=["POST"])
         def health_add():
