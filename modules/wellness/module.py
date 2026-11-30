@@ -281,12 +281,18 @@ class Wellness(Module):
 
         Called after every exchange by the core. Explicit 'add to wellness'
         messages are already stored by their own handler, so they are skipped
-        here to avoid double entries.
+        here to avoid double entries. Questions are never stored: asking what
+        the weight was is not a measurement, and storing it pollutes the record
+        with the system talking to itself.
         """
-        low = (text or "").lower()
+        low = (text or "").strip().lower()
         if "add to wellness" in low:
             return
         if len(text.strip()) < 15:
+            return
+        if low.endswith("?") or low.startswith(
+                ("what", "when", "where", "how", "who", "why", "do ", "did ",
+                 "is ", "are ", "can ", "could ", "should ", "was ", "were ")):
             return
         if not any(s in low for s in SIGNALS):
             return
@@ -299,6 +305,35 @@ class Wellness(Module):
             lake_utils.store_wellness_entry(f"{stamp}: {clean}")
         except Exception:
             pass
+
+    def handle(self, text):
+        """Answer weight questions from dated records, never from guesswork."""
+        import re
+        low = (text or "").strip().lower()
+        if "weight" not in low:
+            return None
+        if not any(k in low for k in ("this morning", "today", "latest", "current",
+                                      "right now", "most recent", "last")):
+            return None
+        today = datetime.datetime.now().strftime("%Y-%m-%d")
+        for entry in recent_entries(40):
+            if entry.startswith(today) and "weight" in entry.lower():
+                # Skip the "YYYY-MM-DD HH:MM: " prefix: matching against the
+                # whole line once returned the year as the weight.
+                body = entry[17:] if len(entry) > 17 else entry
+                m = re.search(r"(\d{2,3}(?:\.\d)?)\s*(?:lb|lbs|pounds)", body, re.IGNORECASE)
+                if not m:
+                    m = re.search(r"(?:weight\s+(?:was|is)\s+|weighed\s+)(\d{2,3}(?:\.\d)?)",
+                                  body, re.IGNORECASE)
+                if m:
+                    return (f"Today's log has {m.group(1)} lb at {entry[11:16]}, from your own entry, "
+                            f"sir.")
+        series = weight_series()
+        if series:
+            label, value = series[-1]
+            return (f"Nothing logged today, sir. The most recent dated reading in your records is "
+                    f"{value:g} lb on {label} \u2014 that comes from your documents, not from this morning.")
+        return "Nothing logged today, and no dated readings on file."
 
 
 MODULE = Wellness()
