@@ -61,6 +61,10 @@ Judge answers against the health documents, not against plausibility. Spoiler ba
   words must use `original_msg`.
 - **Two blueprints cannot share a name.** A collision crash-looped the service nineteen times.
 - **Swallowed exceptions cost two debugging cycles.** Prefer printing the failure.
+- **Case-sensitive filenames.** `scp PHILOSOPHY.md` created a second file beside the tracked
+  `philosophy.md` because Linux is case-sensitive and Windows is not. Git tracked both, Windows
+  could not show the duplicate, and the governing document forked into two revisions. Use the exact
+  tracked case, and after adding any file check `git ls-files` for a case twin.
 
 ## The module contract as implemented
 
