@@ -59,6 +59,18 @@ _PAGE = """<!DOCTYPE html>
   <div class="hint">Stored only as a scrypt verifier in <code>~/.jeeves/auth.json</code>; the password
   itself is never written anywhere. Five wrong attempts locks that address out for fifteen minutes.</div>
 </div>
+<div class="card">
+  <h1>Backup</h1>
+  {% if b.health == 'ok' %}
+  <div class="hint">Last snapshot <b>{{ b.last_success }}</b> ({{ b.age_hours }} h ago),
+  {{ b.size }}, {{ b.records }} records. Verified: {{ b.last_verified or 'not yet' }}.</div>
+  {% else %}
+  <div class="hint" style="color:#c0a878">{{ b.note }}</div>
+  {% endif %}
+  <div class="hint">Archives land in <code>/mnt/jeeves-backup</code>, encrypted with a key held
+  outside the repository, and are pruned to the newest 30. Each run is decrypted and proved
+  restorable before it counts. Runbook: <code>backup/README.md</code>.</div>
+</div>
 </body></html>"""
 
 
@@ -99,6 +111,73 @@ def save_identity(values):
     return current
 
 
+BACKUP_STATUS_PATH = os.path.join(SETTINGS_DIR, "backup-status.json")
+BACKUP_STALE_HOURS = float(os.getenv("JEEVES_BACKUP_STALE_HOURS", "36"))
+
+
+def _age_hours(stamp):
+    from datetime import datetime, timezone
+    try:
+        when = datetime.fromisoformat(stamp)
+    except (TypeError, ValueError):
+        return None
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=timezone.utc)
+    return (datetime.now(timezone.utc) - when).total_seconds() / 3600.0
+
+
+def backup_status():
+    """What the backup job last recorded, plus how old that record is.
+
+    The age carries more information than the file does: a timer that stops
+    firing leaves a success in the past and nothing else to notice it. A backup
+    that has silently stopped is worse than one that never started, because it
+    reads as protection.
+    """
+    try:
+        with open(BACKUP_STATUS_PATH) as f:
+            stored = json.load(f)
+    except (OSError, ValueError):
+        return {"health": "never", "note": "the record has never been backed up",
+                "last_success": "", "last_verified": "", "archive": "",
+                "size": "", "records": 0, "age_hours": None, "retained": 0}
+
+    age = _age_hours(stored.get("last_success"))
+    records = sum(c.get("count", 0) for c in (stored.get("collections") or {}).values()) \
+        if isinstance(stored.get("collections"), dict) else 0
+    status = {
+        "last_attempt": stored.get("last_attempt", ""),
+        "last_success": stored.get("last_success", ""),
+        "last_verified": stored.get("last_verified", ""),
+        "archive": stored.get("archive", ""),
+        "error": stored.get("error", ""),
+        "retained": stored.get("retained", 0),
+        "records": records,
+        "age_hours": round(age, 1) if age is not None else None,
+        "size": "",
+    }
+    size = stored.get("bytes")
+    if isinstance(size, int) and size:
+        status["size"] = "%d KB" % (size // 1024) if size < 1024 * 1024 else "%.1f MB" % (size / (1024.0 * 1024))
+
+    if stored.get("verify_error"):
+        status["health"] = "failed"
+        status["note"] = "the last backup did not verify: %s" % stored["verify_error"]
+    elif stored.get("state") == "failed" or status["error"]:
+        status["health"] = "failed"
+        status["note"] = "the last backup failed: %s" % (status["error"] or "no reason recorded")
+    elif age is None:
+        status["health"] = "unknown"
+        status["note"] = "the last backup is recorded but cannot be dated"
+    elif age > BACKUP_STALE_HOURS:
+        status["health"] = "stale"
+        status["note"] = "the last backup was %d hours ago" % age
+    else:
+        status["health"] = "ok"
+        status["note"] = ""
+    return status
+
+
 class Settings(Module):
     id = "settings"
     label = "Settings"
@@ -119,7 +198,7 @@ class Settings(Module):
                 })
                 return redirect("/settings")
             from flask import render_template_string
-            return render_template_string(_PAGE, s=identity(),
+            return render_template_string(_PAGE, s=identity(), b=backup_status(),
                                           msg=request.args.get("msg", ""))
 
         @bp.route("/settings/password", methods=["POST"])
@@ -146,6 +225,20 @@ class Settings(Module):
 
     def capabilities(self):
         return "identity settings: what you are called and how I address you."
+
+    def brief(self):
+        """Say it in the greeting when the backup has failed or gone quiet.
+
+        Not when there has never been one: a fresh install would nag on every
+        greeting and the warning would be trained out of him by the time it
+        mattered. 'Never' is on the Settings page instead. A failure is
+        different — it reads as protection that is not there.
+        """
+        status = backup_status()
+        if status["health"] in ("failed", "stale", "unknown"):
+            note = status["note"].strip()
+            return note if note.endswith(".") else note + "."
+        return ""
 
     def handle(self, text):
         low = text.strip().lower()

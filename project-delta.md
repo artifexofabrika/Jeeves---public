@@ -74,7 +74,7 @@ server running alongside the first.
 | M2 | Boots cleanly on the target board | **MET** | `compileall` clean on all 31 modules; entry point serves **HTTP 200 on https://192.168.100.2:8443**; TLS guard exits 1 naming missing files; RSS measured 73.9 MB → 508 MB. Required one fix: an `IndentationError` at `jeeves_web.py:545` inherited from `98aeb4b` |
 | M3 | TLS trusted by phone and tablet | **DEFERRED** | Not needed while access is local to the board. mkcert cert already exists in `~/ssl` if it is ever wanted |
 | M4 | Auth, CSRF and interface binding | UNMET | Session auth, CSRF tokens on all POSTs, bind to the tunnel interface rather than `0.0.0.0` |
-| M5 | Backup that restores | UNMET | Two USB drives in rotation, LUKS, scheduled; Chroma-safe snapshot; one successful restore test; alert on failure |
+| M5 | Backup that restores | **ACTIVE** | `backup/` — `jeeves_backup.py` (`snapshot`, `verify`, `restore`, `selftest`), a manifest, a service and a 03:45 timer. Snapshot quiesces `jeeves-web` for the copy, then encrypts per archive (AES-256, key outside the repo), writes a `.sha256`, and prunes to 30. Verification decrypts, checks the gzip CRC, `PRAGMA integrity_check`, then opens each collection and queries it against the counts recorded at snapshot time. `selftest` passes in 4.4 s and proves a damaged archive and a truncated one are both refused; the real lake was archived and restored in the same run (587 KB, 2 collections, 129 records). Status reaches the Settings page and the greeting. Remaining: install the timer (one root window), the off-device USB export, an escrow drill (PL-46) |
 | M6 | PWA replaces Telegram | **DEFERRED** | Dropped for the first launch (2026-11-29). Telegram stays retired on privacy grounds; how remote access works is an open question, not a milestone |
 | M7 | One crypto execution path with real limits | UNMET | Choose paper-sim or broker+adapters, delete the others; enforce caps in the execution path; approval gate |
 | M8 | Shipping model tier | UNMET | 3B–4B within 8 GB; embedding model cached at module scope; summariser attached to a model server that actually runs |
@@ -195,7 +195,60 @@ deletion are not renamed. `config.py` is a documented exception. The two mislead
 are settled by name now and applied when M7 lands: `crypto_sim.py` → `jeeves_crypto_paper.py`,
 `trading_advisor.py` → `jeeves_stock_advisor.py`.
 
+**2026-11-30 — M5 snapshot method: stop the appliance, do not copy around it.** Chroma keeps
+metadata in sqlite and vectors in per-segment files; a copy that catches one ahead of the other
+restores to an index that answers wrongly rather than failing, and no count check reliably detects
+that. The payload is about 2 MB, so the copy costs a second: `jeeves-web` is stopped, the artifacts
+are staged, it is started again, and only then is anything tarred or encrypted. If any step fails
+the service is restarted first and the failure reported second, because a backup that leaves the
+appliance down is worse than one that did not run. `JEEVES_BACKUP_QUIESCE=none` exists for tests and
+for a run by hand with the service already down.
+
+**2026-11-30 — What the archive does not carry.** `~/.env` (three lines, one of them the live
+bootstrap password), `~/.jeeves/voices/` (61 MB of Piper model, 1.8 GB across thirty archives, and
+re-downloadable), and the repository (git is its own copy; `VERSIONS.txt` in each archive records
+the commit). A missing artifact is a WARN and a non-zero exit, never a silent omission.
+
 ## Session log
+
+### 2026-11-30 — Session 5: a backup that can be proved
+
+Started from the case-collision repair at `73f6509`. Checked both directions rather than trusting
+the report: `ls -1 *.md` and `git ls-files "*.md"` return the same eight names, and a
+case-insensitive duplicate scan over the whole tree returns nothing. The Windows working copy held
+the entire document set in lowercase, so any `scp` from it would have re-created the twins; the five
+uppercase documents were renamed to the tracked case. Two defects in `HANDOVER.md` were repaired
+with the rest: the filename pin had been inserted *inside* the table, splitting it in two, and lines
+3–5 still pointed at `PROJECT-DELTA.md` and `PARKING-LOT.md` in uppercase — which is the mechanism
+by which the collision recurs. The four files the board has deleted remain on Windows and must stay
+out of every scp list.
+
+Found by looking at the board instead of the documents: **Jeeves was the only product on it with no
+backup at all.** Arkiv, Koorsus and the appliance each run a nightly job at 03:00, 03:15 and 03:30,
+each writing an encrypted archive, verifying the decrypt, checking sqlite integrity and pruning —
+sixteen archives deep for the appliance. Nothing named `/mnt/lake/index` or `~/.jeeves`. The Delta's
+"two USB drives in rotation, LUKS" has never been implemented anywhere on this machine; what
+actually runs is per-archive AES-256 with the key at `/etc/koorsus-backup.key` and a human export to
+a USB stick. That disagreement is the owner's to settle, so it is parked as PL-46 rather than
+silently chosen.
+
+Built `backup/` on that pattern rather than a fourth variation of it: `jeeves_backup.py`, a manifest,
+`jeeves-backup.service`, `jeeves-backup.timer` at 03:45 (after the other three, same disk), and a
+README that carries the install window and the restore drill.
+
+Three things were proved rather than asserted. The cycle: `selftest` runs snapshot, verify,
+exclusion, restore in a temp dir against a synthetic lake, in 4.4 s. The guards: a bit flipped in an
+archive is refused on its gzip CRC, a truncated one on its decrypt padding — the first attempt
+caught the damage only by a missing file three steps later, which was luck, so the stream check was
+added. The alarm: a status file dated fifty hours back put "the last backup was 50 hours ago." into
+the greeting, and a failed run put its reason on the Settings page. The real lake was then archived
+and verified (587 KB, 2 collections, 129 records, restored index answering a query). Every test
+artefact was removed afterwards; `backup-status.json` is absent again, so the Settings page reads
+"the record has never been backed up" until the timer runs.
+
+**Open.** M5 cannot be MET without one root window: generate the key, create `/mnt/jeeves-backup`,
+install the two units, and watch the first run. The off-device export waits on the drives, and the
+escrow drill waits on the key existing.
 
 ### 2026-11-30 — Session 4: from dormant to usable
 

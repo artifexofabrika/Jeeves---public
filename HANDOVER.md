@@ -1,8 +1,8 @@
 # Handover — how to work on Jeeves
 
-Read `PHILOSOPHY.md` first (what it is and what it must never do), then `PROJECT-DELTA.md`
-(where we are against the roadmap), then this. `PROJECT-STATE.md` is the frozen audit from
-2026-11-23 — evidence, not a tracker. `PARKING-LOT.md` is everything deliberately not being done.
+Read `PHILOSOPHY.md` first (what it is and what it must never do), then `project-delta.md`
+(where we are against the roadmap), then this. `project-state.md` is the frozen audit from
+2026-11-23 — evidence, not a tracker. `parking-lot.md` is everything deliberately not being done.
 
 ## Where things live
 
@@ -10,20 +10,43 @@ Read `PHILOSOPHY.md` first (what it is and what it must never do), then `PROJECT
 |---|---|
 | Working copy (authority) | `C:\Users\drinr\Desktop\Jeeves` on the Windows box |
 | Deployed copy | `/home/jeeves/jeeves` on the Jetson (`koorsus`, `192.168.100.2`) |
-
-**Exact filenames, and keep the case.** Uppercase: `PHILOSOPHY.md`, `ARCHITECTURE.md`,
-`HANDOVER.md`, `NEXT-SESSION-PROMPT.md`, `README.md`. Lowercase: `project-delta.md`,
-`project-state.md`, `parking-lot.md`. `scp` with the wrong case silently creates a second file on
-Linux — this has already forked the philosophy document and duplicated the parking lot once each.
 | Git remote | `github.com/artifexofabrika/Jeeves---public`, SSH key already on the Jetson |
 | Service | `jeeves-web.service` — `User=jeeves`, venv interpreter, `EnvironmentFile=-~/.env` |
 | Port | **8443**, TLS with mkcert certs in `~/ssl/` |
 | LLM | Qwen2.5-3B-Instruct Q4_K_M on `:8080`, ctx 2048, managed by `koorsus-llm.service` |
 | Secrets | `~/.env` (host, password) and `~/.jeeves/` — never in the repo |
+| Backup | `backup/` in the repo; archives in `/mnt/jeeves-backup`; key `/etc/jeeves-backup.key` |
+
+**Exact filenames, and keep the case.** Uppercase: `PHILOSOPHY.md`, `ARCHITECTURE.md`,
+`HANDOVER.md`, `NEXT-SESSION-PROMPT.md`, `README.md`. Lowercase: `project-delta.md`,
+`project-state.md`, `parking-lot.md`. `scp` with the wrong case silently creates a second file on
+Linux — this has already forked the philosophy document and duplicated the parking lot once each.
+Check both directions after any document edit: `ls -1 *.md` and `git ls-files "*.md"` must return
+the same names, and a case-insensitive duplicate scan of the tree must return nothing.
 
 `~/.jeeves/` holds: `auth.json` (scrypt verifier), `session.key`, `settings.json` (identity),
 `health-rules.md` (standing rules), `memory.json` (recent statements), `transcript.jsonl`
-(conversation), `voices/` (Piper model).
+(conversation), `voices/` (Piper model), `backup-status.json` (last backup result, read by the
+Settings page and the greeting).
+
+## Backup
+
+`backup/jeeves_backup.py` — `snapshot`, `verify`, `restore`, `selftest`. `backup/README.md` is the
+runbook; the load-bearing points are here.
+
+- **The snapshot stops `jeeves-web`** for about a second (2 MB of lake plus state), copies, and
+  starts it again before tarring or encrypting. Chroma straddles sqlite and per-segment files; a
+  copy that catches one ahead of the other restores to an index that answers wrongly rather than
+  failing. If anything fails, the service is restarted first and the failure reported second.
+- **Verification is by use**, not by file size: checksum, decrypt, gzip CRC, sqlite integrity, then
+  each collection opened and queried against the count recorded at snapshot time. About two seconds,
+  no embedding model loaded.
+- `selftest` proves the guards bite — it damages and truncates archives and fails if either verifies.
+- **The key is not in the archive and not in the repo.** Lose `/etc/jeeves-backup.key` and thirty
+  archives become noise; a copy belongs in the vault, and the copy should be proved against a real
+  archive rather than assumed.
+- A run by hand needs the venv: `sudo /home/jeeves/jeeves-env/bin/python3 backup/jeeves_backup.py verify`.
+
 
 ## The workflow that works
 

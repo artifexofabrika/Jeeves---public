@@ -1,0 +1,26 @@
+[Unit]
+# Runs the snapshot as root because it stops jeeves-web for a few seconds to
+# take a consistent copy of the lake, and because /mnt/jeeves-backup is root's.
+# ExecStartPost runs the verification: a backup that has never been opened is a
+# rumour, and systemd will not run the second command when the first fails, so
+# a failed snapshot shows as a failed unit rather than a stale success.
+Description=Jeeves nightly snapshot, encryption and restore proof
+Documentation=file:///home/jeeves/jeeves/backup/README.md
+After=jeeves-web.service
+Wants=jeeves-web.service
+
+[Service]
+Type=oneshot
+User=root
+Group=root
+Environment="JEEVES_BACKUP_DIR=/mnt/jeeves-backup"
+Environment="JEEVES_BACKUP_KEY=/etc/jeeves-backup.key"
+Environment="JEEVES_BACKUP_LOG=/var/log/jeeves-backup.log"
+Environment="JEEVES_SERVICE=jeeves-web.service"
+Environment="JEEVES_BACKUP_QUIESCE=systemd"
+TimeoutStartSec=600
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7
+ExecStart=/home/jeeves/jeeves-env/bin/python3 /home/jeeves/jeeves/backup/jeeves_backup.py snapshot
+ExecStartPost=/home/jeeves/jeeves-env/bin/python3 /home/jeeves/jeeves/backup/jeeves_backup.py verify

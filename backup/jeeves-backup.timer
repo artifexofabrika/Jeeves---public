@@ -1,0 +1,13 @@
+[Unit]
+# 03:45, after Arkiv (03:00), Koorsus (03:15) and the appliance (03:30), so the
+# four nightly jobs do not contend for the same NVMe. Persistent=true means a
+# night missed to a power cut is caught up at the next boot rather than skipped.
+Description=Run the Jeeves backup daily at 03:45
+
+[Timer]
+OnCalendar=*-*-* 03:45:00
+Persistent=true
+RandomizedDelaySec=300
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,25 @@
+# Jeeves state manifest, for backup/jeeves_backup.py.
+# One artifact per line: TYPE:OWNER:PATH[:EXCLUDE]
+#   TYPE     DIR copies with cp -a semantics, FILE copies one file, SQLITE uses
+#            the sqlite3 backup API instead of a byte copy.
+#   OWNER    the directory the artifact lands under inside the archive.
+#   EXCLUDE  comma-separated names to skip inside a DIR.
+# A missing artifact is a WARN and a non-zero exit, never a silent omission.
+
+# The lake. Copied only while jeeves-web is stopped, because Chroma keeps its
+# metadata in sqlite and its vectors in per-segment files, and a copy that
+# catches one ahead of the other restores to an index that answers wrongly
+# rather than failing.
+DIR:lake:/mnt/lake/index
+
+# The state: auth verifier, session key, identity, standing rules, memory and
+# the transcript. voices/ is 61 MB of Piper model that can be re-downloaded,
+# so it is excluded rather than carried thirty times over.
+DIR:state:/home/jeeves/.jeeves:voices
+
+# The installed unit, so a rebuilt board can be told how the appliance ran.
+FILE:unit:/etc/systemd/system/jeeves-web.service
+
+# ~/.env is deliberately absent. It holds the bootstrap password, it is three
+# lines the owner can retype from the vault, and an archive that travels to a
+# USB stick should carry no live credential.
