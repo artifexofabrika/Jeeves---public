@@ -171,6 +171,42 @@ def _log_exchange(response):
     return response
 
 
+def _module_nav_html():
+    """A compact, persistent nav bar for pages other than the chat."""
+    links = ['<a href="/">&laquo; Chat</a>']
+    for m in sorted(MODULES, key=lambda x: getattr(x, "order", 100)):
+        path = getattr(m, "path", "")
+        if path and request.path != path:
+            links.append(f'<a href="{path}">{getattr(m, "icon", "")} {m.label or m.id}</a>')
+    return (
+        '<style>'
+        '.jn{position:fixed;top:0;left:0;right:0;height:46px;background:#121216;'
+        'border-bottom:1px solid #2a2a31;display:flex;align-items:center;gap:16px;'
+        'padding:0 16px;z-index:9999;font-family:"Segoe UI",system-ui,sans-serif}'
+        '.jn a{color:#c0a878;text-decoration:none;font-size:14px;white-space:nowrap}'
+        '.jn a:hover{text-decoration:underline}'
+        'body{padding-top:70px !important}'
+        '</style>'
+        '<div class="jn">' + "".join(links) + '</div>'
+    )
+
+
+@app.after_request
+def _add_persistent_nav(response):
+    """Every page except the chat gets a visible way back and across."""
+    try:
+        if (request.path in ("/", "/login") or response.mimetype != "text/html"
+                or response.status_code != 200 or response.direct_passthrough):
+            return response
+        html = response.get_data(as_text=True)
+        if "</body>" not in html or 'class="jn"' in html:
+            return response
+        response.set_data(html.replace("</body>", _module_nav_html() + "</body>", 1))
+    except Exception:
+        pass
+    return response
+
+
 @app.route("/history")
 def history():
     try:
@@ -973,8 +1009,11 @@ def chat():
             "Using ONLY the records below, answer the question. If a figure, date, dose or unit "
             "appears in them, quote it exactly and do not round it. Never reply that you have no "
             "record when records are shown below. Where two records disagree, prefer the one whose "
-            "source is named health-handoff-current. Only if the records genuinely lack the answer, "
-            "say so plainly. One or two sentences, warm but factual.\n\n"
+            "source is named health-handoff-current. Answer only what was asked: do not add adjacent "
+            "facts, other readings, or advice that the question did not call for. If the things he has "
+            "told you recently conflict with the records, his recent statement is the newer evidence "
+            "and wins \u2014 do not contradict him from an older document. Only if the records "
+            "genuinely lack the answer, say so plainly. One or two sentences, warm but factual.\n\n"
             f"{all_context}\n\nUser question: {user_msg}"
         )
     else:

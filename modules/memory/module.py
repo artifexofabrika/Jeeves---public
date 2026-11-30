@@ -72,6 +72,14 @@ def _worth_keeping(text):
         return False
     if low.startswith(_SKIP_PREFIX):
         return False
+    # Questions are not memories. Storing them drowned the real statements and
+    # made "what did I tell you" searches noisy.
+    if low.rstrip().endswith("?"):
+        return False
+    if low.startswith(("what", "when", "where", "how", "who", "why", "do ", "did ",
+                       "is ", "are ", "can ", "could ", "should ", "was ", "were ",
+                       "have i", "did i")):
+        return False
     return low not in _SKIP_PREFIX
 
 
@@ -83,6 +91,36 @@ class Memory(Module):
 
     def standing_context(self):
         return summary_text()
+
+    def handle(self, text):
+        """Answer 'what did I tell you about X' from the stored lines themselves.
+
+        The 3B model was asked this and replied with a document fact that
+        contradicted what he had just said. Recall does not need a model.
+        """
+        import re
+        low = (text or "").strip().lower()
+        triggers = ("what did i say", "what did i tell", "what have i told",
+                    "what have i said", "do you remember", "remind me what i")
+        if not any(t in low for t in triggers):
+            return None
+        stop = {"what", "did", "say", "tell", "told", "have", "about", "the", "you",
+                "me", "my", "i", "that", "this", "was", "were", "is", "are", "do",
+                "remember", "remind", "of", "and", "to", "a", "an"}
+        terms = [w for w in re.findall(r"[a-z0-9]+", low) if w not in stop and len(w) > 2]
+        lines = recent_statements()
+        hits = []
+        for line in lines:
+            l = line.lower()
+            score = sum(1 for t in set(terms) if t in l)
+            if score:
+                hits.append((score, line))
+        if not hits:
+            return ("You have not told me anything about that, sir. I keep the last few things "
+                    "you say, and none of them mention it.")
+        hits.sort(key=lambda x: -x[0])
+        best = hits[0][1]
+        return f"You told me: \u201c{best}\u201d"
 
     def capture(self, text, reply):
         if not text or not _worth_keeping(text):
