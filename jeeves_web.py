@@ -303,6 +303,33 @@ var send = document.getElementById("send");
 var state = document.getElementById("state");
 var spk = document.getElementById("spk");
 var speakOn = true;
+var voice = null;
+
+function pickVoice() {
+  if (!window.speechSynthesis) return null;
+  var vs = window.speechSynthesis.getVoices() || [];
+  if (!vs.length) return null;
+  // Only voices the operating system synthesises locally. Several browser
+  // voices (Google's, Edge's "natural" set) render in the cloud, which would
+  // send the text being spoken — health records included — off the machine.
+  var locals = vs.filter(function (v) { return v.localService; });
+  var pool = locals.length ? locals : vs;
+  var prefs = [/Google UK English Male/i, /Google UK English Female/i,
+               /Microsoft (Ryan|George|Sonia|Libby|Thomas)/i,
+               /en[-_]GB/i, /British/i];
+  for (var i = 0; i < prefs.length; i++) {
+    for (var j = 0; j < pool.length; j++) {
+      if (prefs[i].test(pool[j].name) || prefs[i].test(pool[j].lang)) return pool[j];
+    }
+  }
+  for (var k = 0; k < pool.length; k++) if (/^en/i.test(pool[k].lang)) return pool[k];
+  return pool[0];
+}
+
+if (window.speechSynthesis) {
+  voice = pickVoice();
+  window.speechSynthesis.onvoiceschanged = function () { voice = pickVoice(); };
+}
 
 spk.addEventListener("click", function () {
   speakOn = !speakOn;
@@ -314,8 +341,10 @@ function say(text) {
   if (!speakOn || !window.speechSynthesis || !text) return;
   window.speechSynthesis.cancel();
   var u = new SpeechSynthesisUtterance(text);
-  u.rate = 1.0;
-  u.pitch = 1.0;
+  u.voice = voice || pickVoice();
+  u.rate = 0.94;
+  u.pitch = 0.95;
+  u.volume = 1.0;
   window.speechSynthesis.speak(u);
 }
 
