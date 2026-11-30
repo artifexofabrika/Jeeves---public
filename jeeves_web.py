@@ -253,7 +253,8 @@ HTML_TEMPLATE = """<!DOCTYPE html>
   body { background:var(--bg); color:var(--ink); font-family:"Segoe UI",system-ui,-apple-system,sans-serif; font-size:15px; line-height:1.55; display:flex; flex-direction:row; height:100vh; }
   #rail { flex:0 0 190px; border-right:1px solid #2a2a31; padding:14px 10px; display:flex; flex-direction:column; gap:3px; background:#121216; }
   #rail .brand { color:var(--accent); font-weight:600; font-size:15px; padding:0 8px 14px; }
-  #rail a { color:var(--ink); text-decoration:none; padding:8px 10px; border-radius:8px; font-size:14px; }
+  #rail a { color:var(--ink); text-decoration:none; padding:8px 10px; border-radius:8px; font-size:14px; display:flex; align-items:center; gap:9px; }
+  #rail a .ic { display:inline-block; width:18px; text-align:center; font-size:15px; opacity:.92; }
   #rail a:hover { background:#20202a; }
   #rail a.active { background:#2c2c34; color:var(--accent); }
   #rail .foot { margin-top:auto; font-size:11px; color:var(--dim); padding:8px; }
@@ -373,19 +374,23 @@ def index():
     except Exception:
         pass
     name = (ident.get("self_name") or "Jeeves").replace("<", "").replace(">", "")
-    items = [("/", "Chat")]
+    items = [("/", "Chat", "\U0001F4AC")]
     for m in sorted(MODULES, key=lambda x: getattr(x, "order", 100)):
         path = getattr(m, "path", "")
         if path:
-            items.append((path, m.label or m.id))
+            items.append((path, m.label or m.id, getattr(m, "icon", "\u2022")))
     nav = [f'<div class="brand">{name}</div>']
-    for path, label in items:
+    for path, label, icon in items:
         cls = ' class="active"' if request.path == path else ""
-        nav.append(f'<a href="{path}"{cls}>{label}</a>')
+        nav.append(f'<a href="{path}"{cls}><span class="ic">{icon}</span>{label}</a>')
     nav.append('<div class="foot">local only</div>')
     html = HTML_TEMPLATE.replace("<!--NAV-->", "\n".join(nav))
     html = html.replace('<span class="name">Jeeves</span>', f'<span class="name">{name}</span>')
     html = html.replace("<title>Jeeves</title>", f"<title>{name}</title>")
+    html = html.replace('placeholder="Speak to Jeeves..."',
+                        f'placeholder="Speak to {name}..."')
+    addr = (ident.get("user_address") or "sir").replace("<", "").replace(">", "")
+    html = html.replace("Good day, sir.", f"Good day, {addr}.")
     return render_template_string(html)
 
 

@@ -109,6 +109,7 @@ def ingested_total():
 class DataLake(Module):
     id = "lake"
     label = "Data Lake"
+    icon = "\U0001F30A"
     order = 10
     path = "/lake"
 

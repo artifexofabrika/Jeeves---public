@@ -13,6 +13,7 @@ class Module:
 
     id = ""
     label = ""
+    icon = "\u2022"
     order = 100
     path = ""
 

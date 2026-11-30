@@ -101,6 +101,7 @@ def save_identity(values):
 class Settings(Module):
     id = "settings"
     label = "Settings"
+    icon = "\u2699"
     order = 90
     path = "/settings"
 

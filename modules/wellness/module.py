@@ -200,6 +200,7 @@ def counts():
 class Wellness(Module):
     id = "wellness"
     label = "Health"
+    icon = "\U0001F49A"
     order = 20
     path = "/health"
 
