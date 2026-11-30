@@ -16,6 +16,11 @@ audit section. An opinion is not evidence.
 **Cadence.** Updated at least once per session, and immediately on any major milestone or change of
 direction. Newest session first in the log.
 
+**How status is reported.** When the owner asks where things stand, answer in three parts, in this
+order: **Current state** (where we are against the roadmap), **Future state** (the roadmap itself),
+**Parking lot** (things raised but deliberately not being done). This is how he works; do not make
+him ask three times.
+
 ---
 
 ## Current state — 2026-11-23
@@ -178,6 +183,31 @@ are settled by name now and applied when M7 lands: `crypto_sim.py` → `jeeves_c
 `trading_advisor.py` → `jeeves_stock_advisor.py`.
 
 ## Session log
+
+### 2026-11-29 — Session 3: modules, health corpus, auth
+
+The appliance stopped being a single file. `modules/` now carries `settings`, `wellness` and `lake`,
+with the sidebar, self-knowledge and briefing all derived from what loads. Built the chat-first UI,
+the speaker toggle, and a password gate.
+
+Ingested the real health corpus: `health-data-export.md` (26 chunks) and `handoff-health-check.md`
+(19 chunks), with ARKIV's token-based chunker and hybrid retrieval ported in. Measured the 3B's
+limit directly: three chunks and it denies holding a figure it was shown; two works.
+
+Standing health rules moved into `~/.jeeves/health-rules.md` and are injected on every turn, with an
+editor on the Health page. Verified: refuses to suggest more fibre, does not run safety checks,
+records a bad day from ordinary conversation.
+
+Authentication hardened for a single owner: scrypt verifier, lockout, CSRF origin checks, secure
+cookies, change-password in Settings. Weight trend drawn from the ingested table and reconciled
+against the document's own arithmetic.
+
+Retired the legacy `wellness_module.py` and removed four route duplicates from `dashboard_module.py`
+that had never executed, because the app's copies were registered first.
+
+**Open.** `dashboard_module.py` still carries the tabbed `/dashboard` page and its own crypto and
+trading endpoints; the fast path in `/chat` still answers casual messages without a source. Both are
+the remaining distance between the code and the Philosophy.
 
 ### 2026-11-29 — Session 2: first real boot on the board
 

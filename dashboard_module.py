@@ -121,50 +121,6 @@ def account_summary():
         lines.append("\nNo current positions.")
     return "\n".join(lines)
 
-@dashboard_bp.route("/trading_refine", methods=["POST"])
-def trading_refine():
-    import mirror_engine, config
-    from flask import jsonify
-    llm = config.LLM_URL
-    active = mirror_engine.trading_active_path()
-    log = mirror_engine.trading_log_path()
-    instruction = "You are a trading strategy editor. Revise the current strategy based on user feedback."
-    proposed, error = mirror_engine.apply_feedback(log, active, llm, system_instruction=instruction, max_tokens=400, temperature=0.7)
-    if error:
-        return jsonify({"reply": f"Refinement failed: {error}"})
-    if not proposed or not proposed.strip():
-        return jsonify({"reply": "Refinement failed: empty response."})
-    mirror_engine.confirm_apply(proposed, active, log)
-    return jsonify({"reply": proposed})
-
-@dashboard_bp.route("/trading_save", methods=["POST"])
-def trading_save():
-    import mirror_engine
-    from flask import jsonify
-    active = mirror_engine.trading_active_path()
-    saved = mirror_engine.trading_saved_path()
-    msg = mirror_engine.save_baseline(active, saved)
-    return jsonify({"reply": msg})
-
-@dashboard_bp.route("/trading_reload", methods=["POST"])
-def trading_reload():
-    import mirror_engine
-    from flask import jsonify
-    active = mirror_engine.trading_active_path()
-    saved = mirror_engine.trading_saved_path()
-    msg = mirror_engine.reload_baseline(saved, active)
-    return jsonify({"reply": msg})
-
-@dashboard_bp.route("/trading_reset", methods=["POST"])
-def trading_reset():
-    import mirror_engine
-    from flask import jsonify
-    active = mirror_engine.trading_active_path()
-    saved = mirror_engine.trading_saved_path()
-    factory = mirror_engine.trading_factory_path()
-    msg = mirror_engine.factory_reset(factory, active, saved)
-    return jsonify({"reply": msg})
-
 # --- Crypto endpoints ---
 @dashboard_bp.route("/crypto_summary")
 def crypto_summary():
