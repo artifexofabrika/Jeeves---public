@@ -156,6 +156,7 @@ LOGIN_HTML = """<!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Jeeves</title>
+<link rel="icon" type="image/png" href="/favicon.png">
 <style>
  body { background:#16161a; color:#e8e6e1; font-family:"Segoe UI",system-ui,sans-serif;
         display:flex; align-items:center; justify-content:center; height:100vh; margin:0; }
@@ -188,7 +189,7 @@ def _require_login():
             host = origin.split("//")[-1].split("/")[0]
             if host != request.host:
                 return jsonify({"reply": "Cross-site request refused."}), 403
-    if request.path in ("/login", "/favicon.png"):
+    if request.path in ("/login", "/favicon.png", "/favicon.ico"):
         return None
     if session.get("ok"):
         return None
@@ -246,6 +247,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Jeeves</title>
+<link rel="icon" type="image/png" href="/favicon.png">
 <style>
   :root { --bg:#16161a; --panel:#1e1e24; --ink:#e8e6e1; --dim:#8d8a84; --accent:#c0a878; --user:#2b3a55; }
   * { box-sizing:border-box; margin:0; padding:0; }
@@ -1190,9 +1192,23 @@ def trading_reset():
 def landing():
     return send_file(os.path.expanduser('~/landing.html'))
 
+def _favicon_path():
+    """The icon ships with the app; fall back to the old home-directory copy."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    for candidate in (os.path.join(here, "favicon.png"),
+                      os.path.expanduser("~/favicon.png")):
+        if os.path.exists(candidate):
+            return candidate
+    return None
+
+
 @app.route('/favicon.png')
+@app.route('/favicon.ico')
 def favicon():
-    return send_file(os.path.expanduser('~/favicon.png'), mimetype='image/png')
+    path = _favicon_path()
+    if not path:
+        return Response("", status=404)
+    return send_file(path, mimetype='image/png')
 
 from persona_module import persona_bp
 app.register_blueprint(persona_bp)
