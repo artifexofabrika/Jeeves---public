@@ -216,6 +216,21 @@ def history():
     return jsonify(_load_transcript(limit))
 
 
+def _figures(text):
+    """Numbers a reader would treat as claims: 243, 243.5, 115."""
+    import re
+    out = set()
+    for m in re.findall(r"\b\d+(?:[.,]\d+)?\b", text or ""):
+        out.add(m.rstrip(".,").replace(",", "."))
+    return out
+
+
+def _unsupported_figures(reply, context, question=""):
+    """Figures in the reply that appear nowhere in what was supplied."""
+    allowed = _figures(context) | _figures(question)
+    return sorted(_figures(reply) - allowed)
+
+
 def standing_rules():
     """Everything a module wants present on every turn, in load order.
 
@@ -1020,6 +1035,27 @@ def chat():
         user_msg = f"{standing_rules()}\n\n{self_knowledge()}\n\nYou hold no records relevant to this question. Answer in one or two sentences: say plainly that you have nothing recorded on it yet, and if it is the kind of thing you do keep, mention how he can add it. Do not invent content and do not claim you lack the capability.\n\nUser question: {user_msg}"
 
     reply = ask_llm(user_msg)
+
+    # Grounding check: a figure the records do not contain is an invented fact,
+    # whether it came from the model's weights or a neighbouring document.
+    if all_context:
+        try:
+            bad = _unsupported_figures(reply, all_context, original_msg)
+            if bad:
+                repair = (
+                    "Rewrite the answer below using ONLY figures that appear in the records. "
+                    "Remove any sentence containing a figure that is not in them, and change "
+                    "nothing else.\n\nRECORDS:\n" + all_context + "\n\nANSWER:\n" + reply +
+                    "\n\nRewritten answer:"
+                )
+                fixed = ask_llm(repair)
+                reply = fixed if not _unsupported_figures(fixed, all_context, original_msg) else (
+                    "I can only vouch for what is in your records, sir, and I cannot match that "
+                    "figure to them."
+                )
+        except Exception:
+            pass
+
     capture_exchange(original_msg, reply)
 
     # Summarise and store
