@@ -109,6 +109,8 @@ def ingested_total():
 class DataLake(Module):
     id = "lake"
     label = "Data Lake"
+    order = 10
+    path = "/lake"
 
     def register(self, app):
         bp = Blueprint("lake_bp", __name__)

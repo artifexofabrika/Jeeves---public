@@ -86,6 +86,8 @@ def save_identity(values):
 class Settings(Module):
     id = "settings"
     label = "Settings"
+    order = 90
+    path = "/settings"
 
     def register(self, app):
         bp = Blueprint("settings_bp", __name__)

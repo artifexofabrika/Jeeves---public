@@ -230,7 +230,14 @@ HTML_TEMPLATE = """<!DOCTYPE html>
   :root { --bg:#16161a; --panel:#1e1e24; --ink:#e8e6e1; --dim:#8d8a84; --accent:#c0a878; --user:#2b3a55; }
   * { box-sizing:border-box; margin:0; padding:0; }
   html,body { height:100%; }
-  body { background:var(--bg); color:var(--ink); font-family:"Segoe UI",system-ui,-apple-system,sans-serif; font-size:15px; line-height:1.55; display:flex; flex-direction:column; height:100vh; }
+  body { background:var(--bg); color:var(--ink); font-family:"Segoe UI",system-ui,-apple-system,sans-serif; font-size:15px; line-height:1.55; display:flex; flex-direction:row; height:100vh; }
+  #rail { flex:0 0 190px; border-right:1px solid #2a2a31; padding:14px 10px; display:flex; flex-direction:column; gap:3px; background:#121216; }
+  #rail .brand { color:var(--accent); font-weight:600; font-size:15px; padding:0 8px 14px; }
+  #rail a { color:var(--ink); text-decoration:none; padding:8px 10px; border-radius:8px; font-size:14px; }
+  #rail a:hover { background:#20202a; }
+  #rail a.active { background:#2c2c34; color:var(--accent); }
+  #rail .foot { margin-top:auto; font-size:11px; color:var(--dim); padding:8px; }
+  main { flex:1 1 auto; display:flex; flex-direction:column; min-width:0; height:100vh; }
   header { flex:0 0 auto; padding:10px 18px; border-bottom:1px solid #2a2a31; display:flex; align-items:center; gap:10px; }
   header .name { color:var(--accent); font-weight:600; letter-spacing:0.3px; }
   header .state { color:var(--dim); font-size:12px; margin-left:auto; }
@@ -253,6 +260,10 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 </style>
 </head>
 <body>
+<nav id="rail">
+<!--NAV-->
+</nav>
+<main>
 <header><span class="name">Jeeves</span><button id="spk" title="Speak replies">&#128266;</button><span class="state" id="state">ready</span></header>
 <div id="log"><div class="wrap" id="wrap">
   <div class="m jeeves"><div class="b">Good day, sir.</div></div>
@@ -329,6 +340,7 @@ document.getElementById("f").addEventListener("submit", function (e) {
     });
 });
 </script>
+</main>
 </body>
 </html>"""
 
@@ -341,9 +353,27 @@ def index():
     except Exception:
         pass
     name = (ident.get("self_name") or "Jeeves").replace("<", "").replace(">", "")
-    html = HTML_TEMPLATE.replace('<span class="name">Jeeves</span>', f'<span class="name">{name}</span>')
+    items = [("/", "Chat")]
+    for m in sorted(MODULES, key=lambda x: getattr(x, "order", 100)):
+        path = getattr(m, "path", "")
+        if path:
+            items.append((path, m.label or m.id))
+    nav = [f'<div class="brand">{name}</div>']
+    for path, label in items:
+        cls = ' class="active"' if request.path == path else ""
+        nav.append(f'<a href="{path}"{cls}>{label}</a>')
+    nav.append('<div class="foot">local only</div>')
+    html = HTML_TEMPLATE.replace("<!--NAV-->", "\n".join(nav))
+    html = html.replace('<span class="name">Jeeves</span>', f'<span class="name">{name}</span>')
     html = html.replace("<title>Jeeves</title>", f"<title>{name}</title>")
     return render_template_string(html)
+
+
+@app.route("/modules")
+def modules_api():
+    return jsonify([{"id": getattr(m, "id", ""), "label": getattr(m, "label", ""),
+                     "order": getattr(m, "order", 100), "path": getattr(m, "path", "")}
+                    for m in sorted(MODULES, key=lambda x: getattr(x, "order", 100))])
 
 @app.route('/chat', methods=['POST'])
 def chat():

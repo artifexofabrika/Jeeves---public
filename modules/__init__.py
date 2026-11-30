@@ -13,6 +13,8 @@ class Module:
 
     id = ""
     label = ""
+    order = 100
+    path = ""
 
     def register(self, app):
         """Attach this module's blueprint, if it has one."""

@@ -44,6 +44,7 @@ def counts():
 class Wellness(Module):
     id = "wellness"
     label = "Health"
+    order = 20
 
     def standing_context(self):
         """Rules that must be present on every turn, not just when retrieved.
