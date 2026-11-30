@@ -278,6 +278,8 @@ HTML_TEMPLATE = """<!DOCTYPE html>
   button:disabled { opacity:.45; cursor:default; }
   #spk { background:transparent; border:1px solid #33333c; color:var(--ink); padding:3px 9px; font-size:14px; font-weight:400; border-radius:8px; cursor:pointer; margin-left:10px; }
   #spk.off { opacity:.4; }
+  #mic { background:transparent; border:1px solid #33333c; color:var(--ink); padding:3px 9px; font-size:14px; font-weight:400; border-radius:8px; cursor:pointer; margin-left:6px; }
+  #mic.live { border-color:#c0564f; color:#f0c7c9; }
 </style>
 </head>
 <body>
@@ -285,7 +287,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 <!--NAV-->
 </nav>
 <main>
-<header><span class="name">Jeeves</span><button id="spk" title="Speak replies">&#128266;</button><span class="state" id="state">ready</span></header>
+<header><span class="name">Jeeves</span><button id="spk" title="Speak replies">&#128266;</button><button id="mic" title="Speak to Jeeves">&#127908;</button><span class="state" id="state">ready</span></header>
 <div id="log"><div class="wrap" id="wrap">
   <div class="m jeeves"><div class="b">Good day, sir.</div></div>
 </div></div>
@@ -374,6 +376,50 @@ function add(cls, text) {
   return b;
 }
 
+var mic = document.getElementById("mic");
+var recorder = null;
+var chunks = [];
+
+mic.addEventListener("click", function () {
+  if (recorder && recorder.state === "recording") { recorder.stop(); return; }
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    add("err", "This browser will not offer a microphone on an untrusted certificate.");
+    return;
+  }
+  navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
+    chunks = [];
+    recorder = new MediaRecorder(stream);
+    recorder.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
+    recorder.onstop = function () {
+      stream.getTracks().forEach(function (t) { t.stop(); });
+      mic.className = "";
+      var blob = new Blob(chunks, { type: recorder.mimeType || "audio/webm" });
+      var fd = new FormData();
+      fd.append("audio", blob, "speech.webm");
+      state.textContent = "transcribing...";
+      send.disabled = true;
+      fetch("/stt", { method: "POST", body: fd })
+        .then(function (r) { return r.json(); })
+        .then(function (d) {
+          state.textContent = "ready";
+          send.disabled = false;
+          if (d.text) { q.value = d.text; q.focus(); }
+          else { add("err", "Nothing recognised" + (d.error ? ": " + d.error : "")); }
+        })
+        .catch(function (err) {
+          state.textContent = "ready";
+          send.disabled = false;
+          add("err", "Transcription failed: " + err);
+        });
+    };
+    recorder.start();
+    mic.className = "live";
+    state.textContent = "listening...";
+  }).catch(function (err) {
+    add("err", "Microphone unavailable: " + err.message);
+  });
+});
+
 document.getElementById("f").addEventListener("submit", function (e) {
   e.preventDefault();
   var text = q.value.trim();
@@ -461,6 +507,52 @@ def tts():
         return Response(audio, mimetype="audio/wav")
     except Exception as exc:  # noqa: BLE001
         return Response(f"tts failed: {type(exc).__name__}", status=503, mimetype="text/plain")
+    finally:
+        try:
+            os.unlink(path)
+        except OSError:
+            pass
+
+
+_STT = {"model": None, "lock": None}
+
+
+def _stt_model():
+    """Load the transcription model once, on first use.
+
+    Lazy because a cold load takes over a minute, and the web service must not
+    sit unresponsive for that at every restart.
+    """
+    import threading
+    if _STT["lock"] is None:
+        _STT["lock"] = threading.Lock()
+    if _STT["model"] is None:
+        with _STT["lock"]:
+            if _STT["model"] is None:
+                from faster_whisper import WhisperModel
+                _STT["model"] = WhisperModel("small.en", device="cpu",
+                                             compute_type="int8", cpu_threads=6)
+    return _STT["model"]
+
+
+@app.route("/stt", methods=["POST"])
+def stt():
+    """Transcribe recorded speech on this machine. Nothing leaves the board."""
+    upload = request.files.get("audio")
+    if not upload:
+        return jsonify({"error": "no audio"}), 400
+    import tempfile
+    suffix = ".webm" if "webm" in (upload.mimetype or "") else ".wav"
+    fd, path = tempfile.mkstemp(suffix=suffix)
+    os.close(fd)
+    upload.save(path)
+    try:
+        model = _stt_model()
+        segments, info = model.transcribe(path, language="en", beam_size=5, vad_filter=True)
+        text = " ".join(s.text.strip() for s in segments).strip()
+        return jsonify({"text": text, "seconds": round(info.duration, 1)})
+    except Exception as exc:  # noqa: BLE001
+        return jsonify({"error": type(exc).__name__}), 500
     finally:
         try:
             os.unlink(path)
