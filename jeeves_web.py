@@ -312,6 +312,10 @@ var send = document.getElementById("send");
 var state = document.getElementById("state");
 var spk = document.getElementById("spk");
 var speakOn = true;
+try {
+  var saved = localStorage.getItem("jeeves_speak");
+  if (saved === "0") { speakOn = false; spk.className = "off"; }
+} catch (e) {}
 var voice = null;
 
 function pickVoice() {
@@ -343,7 +347,14 @@ if (window.speechSynthesis) {
 spk.addEventListener("click", function () {
   speakOn = !speakOn;
   spk.className = speakOn ? "" : "off";
-  if (!speakOn && window.speechSynthesis) window.speechSynthesis.cancel();
+  try { localStorage.setItem("jeeves_speak", speakOn ? "1" : "0"); } catch (e) {}
+  if (!speakOn) {
+    // Stop whatever is speaking right now: the Audio element for Piper and
+    // the browser engine as fallback. Cancelling only speechSynthesis left the
+    // Piper audio playing, which is why muting appeared to do nothing.
+    if (player) { try { player.pause(); player.currentTime = 0; } catch (e) {} player = null; }
+    if (window.speechSynthesis) window.speechSynthesis.cancel();
+  }
 });
 
 function browserSay(text) {
@@ -433,6 +444,8 @@ document.getElementById("f").addEventListener("submit", function (e) {
   if (!text) return;
   q.value = "";
   add("user", text);
+  if (player) { try { player.pause(); player.currentTime = 0; } catch (e) {} player = null; }
+  if (window.speechSynthesis) window.speechSynthesis.cancel();
   send.disabled = true;
   state.textContent = "thinking...";
   var pending = add("jeeves", "...");
