@@ -1025,8 +1025,6 @@ def favicon():
 
 from persona_module import persona_bp
 app.register_blueprint(persona_bp)
-from wellness_module import wellness_bp
-app.register_blueprint(wellness_bp)
 from dashboard_module import dashboard_bp
 app.register_blueprint(dashboard_bp)
 
