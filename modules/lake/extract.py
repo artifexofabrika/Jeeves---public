@@ -85,6 +85,12 @@ def _odt(path):
     return "\n\n".join(parts)
 
 
+def _rtf(path):
+    from striprtf.striprtf import rtf_to_text
+    raw = Path(path).read_text(encoding="utf-8", errors="ignore")
+    return rtf_to_text(raw)
+
+
 EXTRACTORS = {
     ".txt": _txt,
     ".md": _txt,
@@ -93,6 +99,7 @@ EXTRACTORS = {
     ".pdf": _pdf,
     ".docx": _docx,
     ".odt": _odt,
+    ".rtf": _rtf,
 }
 
 SUPPORTED = ", ".join(sorted(EXTRACTORS))
