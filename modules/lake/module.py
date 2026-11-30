@@ -75,8 +75,8 @@ _PAGE = """<!DOCTYPE html>
   <h1>Add to the lake</h1>
   <form method="post" action="/lake/ingest" enctype="multipart/form-data">
     <input name="source" placeholder="Source name, e.g. bloodwork-2026-11 or stoic-notes" value="">
-    <input type="file" name="file" multiple>
-    <div class="muted" style="margin:-4px 0 10px">Supported: .txt .md .markdown .csv .pdf .docx .odt .rtf &mdash; several at once is fine.</div>
+    <input type="file" name="file" multiple accept=".txt,.text,.md,.markdown,.csv,.json,.log,.html,.htm,.pdf,.docx,.doc,.odt,.rtf">
+    <div class="muted" style="margin:-4px 0 10px">Supported: .txt .text .md .markdown .csv .json .log .html .pdf .docx .doc .odt .rtf &mdash; several at once is fine.</div>
     <textarea name="text" placeholder="Or paste text to ingest. Upload takes precedence if both are given."></textarea>
     <button type="submit">Ingest</button>
   </form>

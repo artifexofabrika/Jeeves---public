@@ -5,6 +5,8 @@ locally; no document is ever sent anywhere to be read.
 """
 from pathlib import Path
 
+import re
+
 
 def _txt(path):
     return Path(path).read_text(encoding="utf-8", errors="ignore")
@@ -91,18 +93,59 @@ def _rtf(path):
     return rtf_to_text(raw)
 
 
+def _soffice_text(path, target="txt:Text"):
+    """Convert via LibreOffice headless. Handles .doc and other legacy formats."""
+    import shutil
+    import subprocess
+    import tempfile
+    outdir = tempfile.mkdtemp()
+    profile = tempfile.mkdtemp()
+    try:
+        subprocess.run(
+            ["soffice", "--headless", f"-env:UserInstallation=file://{profile}",
+             "--convert-to", target, "--outdir", outdir, str(path)],
+            timeout=180, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True,
+        )
+        base = Path(path).stem
+        out = Path(outdir) / f"{base}.txt"
+        if not out.exists():
+            raise ValueError("LibreOffice produced no text; the file may be corrupt")
+        return out.read_text(encoding="utf-8", errors="ignore")
+    finally:
+        shutil.rmtree(profile, ignore_errors=True)
+        shutil.rmtree(outdir, ignore_errors=True)
+
+
+def _doc(path):
+    return _soffice_text(path)
+
+
+def _html(path):
+    raw = _txt(path)
+    raw = re.sub(r"(?is)<(script|style).*?</\1>", " ", raw)
+    raw = re.sub(r"(?s)<[^>]+>", " ", raw)
+    raw = raw.replace("&nbsp;", " ").replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")
+    return re.sub(r"[ \t]{2,}", " ", raw)
+
+
 EXTRACTORS = {
     ".txt": _txt,
+    ".text": _txt,
     ".md": _txt,
     ".markdown": _txt,
     ".csv": _txt,
+    ".json": _txt,
+    ".log": _txt,
+    ".html": _html,
+    ".htm": _html,
     ".pdf": _pdf,
     ".docx": _docx,
     ".odt": _odt,
     ".rtf": _rtf,
+    ".doc": _doc,
 }
 
-SUPPORTED = ", ".join(sorted(EXTRACTORS))
+SUPPORTED = " ".join(sorted(EXTRACTORS))
 
 
 def extract(path):
