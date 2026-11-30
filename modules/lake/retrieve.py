@@ -14,6 +14,15 @@ KEYWORD_CANDIDATES = int(os.getenv("KEYWORD_CANDIDATES", "12"))
 RETRIEVAL_TOP_K = int(os.getenv("RETRIEVAL_TOP_K", "5"))
 RRF_K = 60
 
+# Source authority. Retrieval ranks by relevance; this says which of two
+# equally relevant sources is the one to trust. The handoff supersedes the
+# export where they disagree, so it is weighted above it — structurally, rather
+# than hoping the model obeys an instruction.
+AUTHORITY = {
+    "health-handoff-current": 1.25,
+    "health-data-export": 1.0,
+}
+
 _STOPWORDS = {
     "the", "a", "an", "and", "or", "of", "to", "in", "on", "for", "is", "are",
     "was", "were", "be", "been", "being", "with", "by", "at", "as", "it", "its",
@@ -80,6 +89,9 @@ def _fuse(rankings, k=RRF_K):
                    meta.get("date") or "", item["doc"][:80])
             entry = fused.setdefault(key, {"doc": item["doc"], "meta": meta, "score": 0.0})
             entry["score"] += 1.0 / (k + rank + 1)
+    for entry in fused.values():
+        source = (entry.get("meta") or {}).get("source") or ""
+        entry["score"] *= AUTHORITY.get(source, 1.0)
     return sorted(fused.values(), key=lambda x: -x["score"])
 
 
