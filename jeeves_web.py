@@ -110,18 +110,23 @@ def capture_exchange(text, reply):
 
 
 def standing_rules():
-    """Rules a module wants present on every turn, not only when retrieved."""
+    """Everything a module wants present on every turn, in load order.
+
+    Composed rather than first-match: the health rules and the conversation
+    summary are both required, and returning only one silently dropped memory.
+    """
+    parts = []
     for m in MODULES:
         fn = getattr(m, "standing_context", None)
         if not callable(fn):
             continue
         try:
-            text = fn() or ""
+            text = (fn() or "").strip()
         except Exception:
             text = ""
         if text:
-            return text
-    return ""
+            parts.append(text)
+    return "\n\n".join(parts)
 
 
 def identity_line():
@@ -573,6 +578,7 @@ def chat():
     import datetime
     data = request.get_json()
     user_msg = data.get('message', '')
+    original_msg = user_msg
     lower_msg = user_msg.lower()
 
     # Shared personal‑query keywords (used for gating retrieval and graph injection)
@@ -884,11 +890,11 @@ def chat():
         user_msg = f"{standing_rules()}\n\n{self_knowledge()}\n\nYou hold no records relevant to this question. Answer in one or two sentences: say plainly that you have nothing recorded on it yet, and if it is the kind of thing you do keep, mention how he can add it. Do not invent content and do not claim you lack the capability.\n\nUser question: {user_msg}"
 
     reply = ask_llm(user_msg)
-    capture_exchange(user_msg, reply)
+    capture_exchange(original_msg, reply)
 
     # Summarise and store
     try:
-        summary_prompt = f"Summarise the following exchange in one concise sentence, capturing the key topic.\nUser: {user_msg}\nAssistant: {reply}"
+        summary_prompt = f"Summarise the following exchange in one concise sentence, capturing the key topic.\nUser: {original_msg}\nAssistant: {reply}"
         summary = ask_llm(summary_prompt)
         if summary and len(summary) > 10:
             lake_utils.store_conversation_summary(summary)
