@@ -109,6 +109,77 @@ def capture_exchange(text, reply):
         run()
 
 
+TRANSCRIPT = os.path.expanduser("~/.jeeves/transcript.jsonl")
+
+
+def _append_transcript(role, text):
+    """One line per message, on the board, readable by nothing else."""
+    try:
+        os.makedirs(os.path.dirname(TRANSCRIPT), exist_ok=True)
+        with open(TRANSCRIPT, "a") as f:
+            f.write(json.dumps({"t": datetime.datetime.now().isoformat(timespec="seconds"),
+                                "r": role, "x": (text or "")[:4000]}) + "\n")
+        os.chmod(TRANSCRIPT, 0o600)
+        if os.path.getsize(TRANSCRIPT) > 2_000_000:
+            with open(TRANSCRIPT) as f:
+                keep = f.read().splitlines()[-1000:]
+            with open(TRANSCRIPT, "w") as f:
+                f.write("\n".join(keep) + "\n")
+    except Exception:
+        pass
+
+
+def _load_transcript(limit=100):
+    try:
+        with open(TRANSCRIPT) as f:
+            lines = f.read().splitlines()[-limit:]
+        out = []
+        for line in lines:
+            try:
+                item = json.loads(line)
+                if item.get("x"):
+                    out.append(item)
+            except ValueError:
+                continue
+        return out
+    except OSError:
+        return []
+
+
+@app.before_request
+def _stash_user_message():
+    request._jeeves_user = None
+    if request.path == "/chat" and request.method == "POST":
+        try:
+            request._jeeves_user = (request.get_json(silent=True) or {}).get("message")
+        except Exception:
+            request._jeeves_user = None
+
+
+@app.after_request
+def _log_exchange(response):
+    """Record the exchange whatever path produced it, including early returns."""
+    user = getattr(request, "_jeeves_user", None)
+    if user and request.path == "/chat":
+        try:
+            data = response.get_json(silent=True)
+            if isinstance(data, dict) and data.get("reply"):
+                _append_transcript("user", user)
+                _append_transcript("jeeves", data["reply"])
+        except Exception:
+            pass
+    return response
+
+
+@app.route("/history")
+def history():
+    try:
+        limit = max(1, min(int(request.args.get("limit", 100)), 400))
+    except ValueError:
+        limit = 100
+    return jsonify(_load_transcript(limit))
+
+
 def standing_rules():
     """Everything a module wants present on every turn, in load order.
 
@@ -437,6 +508,13 @@ mic.addEventListener("click", function () {
     add("err", "Microphone unavailable: " + err.message);
   });
 });
+
+// Restore the conversation from the board, so a reload is not amnesia.
+fetch("/history?limit=100").then(function (r) { return r.json(); }).then(function (list) {
+  if (!list || !list.length) return;
+  wrap.innerHTML = "";
+  list.forEach(function (m) { add(m.r === "user" ? "user" : "jeeves", m.x); });
+}).catch(function () {});
 
 document.getElementById("f").addEventListener("submit", function (e) {
   e.preventDefault();
