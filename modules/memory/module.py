@@ -50,6 +50,96 @@ def _save(data):
     os.replace(tmp, PATH)
 
 
+TRANSCRIPT = os.path.expanduser("~/.jeeves/transcript.jsonl")
+
+_PAGE = """<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Memory</title>
+<link rel="icon" type="image/png" href="/favicon.png">
+<style>
+ body { background:#16161a; color:#e8e6e1; font-family:"Segoe UI",system-ui,sans-serif; margin:0; padding:26px; font-size:15px; }
+ .card { max-width:840px; margin:0 auto 18px; background:#1e1e24; border:1px solid #2c2c34; border-radius:14px; padding:22px; }
+ h1 { color:#c0a878; font-size:18px; margin:0 0 8px; font-weight:600; }
+ h2 { font-size:13px; color:#8d8a84; margin:16px 0 8px; font-weight:600; text-transform:uppercase; letter-spacing:.4px; }
+ .muted { color:#8d8a84; font-size:13px; line-height:1.5; }
+ ul { list-style:none; padding:0; margin:0; }
+ li { display:flex; gap:10px; align-items:flex-start; padding:7px 0; border-bottom:1px solid #26262e; font-size:14px; }
+ li span { flex:1; }
+ button { background:#c0a878; color:#16161a; border:none; border-radius:8px; padding:7px 14px; font-size:13px; font-weight:600; cursor:pointer; }
+ button.ghost { background:transparent; border:1px solid #4a3a3a; color:#e0a8a8; padding:3px 9px; font-weight:400; }
+ .msg { color:#c0a878; font-size:14px; margin-bottom:10px; }
+ .danger { border-color:#4a3a3a; }
+</style></head><body>
+<div class="card">
+  <h1>Memory</h1>
+  {% if msg %}<div class="msg">{{ msg }}</div>{% endif %}
+  <div class="muted">These are the things you have told him recently, kept word for word and offered to the model on
+  every turn. Nothing here is generated &mdash; each line is something you said. Removing one takes effect immediately.</div>
+  <h2>Recent statements ({{ lines|length }})</h2>
+  {% if lines %}
+    <ul>
+    {% for line in lines %}
+      <li><span>{{ line }}</span>
+        <form method="post" action="/memory/forget">
+          <input type="hidden" name="line" value="{{ line }}">
+          <button class="ghost" type="submit">Forget</button>
+        </form>
+      </li>
+    {% endfor %}
+    </ul>
+  {% else %}
+    <div class="muted">Nothing remembered yet. Statements appear here as you talk.</div>
+  {% endif %}
+</div>
+<div class="card">
+  <h1>Conversation transcript</h1>
+  <div class="muted">{{ transcript_count }} messages stored on this machine, restored when the page loads.
+  Deleting them clears the chat window for good; the memory lines above are separate.</div>
+  <h2>Danger zone</h2>
+  <form method="post" action="/memory/clear_transcript" style="display:inline"
+        onsubmit="return confirm('Delete the stored conversation?')">
+    <button class="ghost" type="submit">Delete transcript</button>
+  </form>
+  <form method="post" action="/memory/clear_all" style="display:inline"
+        onsubmit="return confirm('Forget every remembered statement?')">
+    <button class="ghost" type="submit">Forget everything</button>
+  </form>
+</div>
+</body></html>"""
+
+
+def transcript_count():
+    try:
+        with open(TRANSCRIPT) as f:
+            return sum(1 for line in f if line.strip())
+    except OSError:
+        return 0
+
+
+def forget(line):
+    with _lock:
+        data = _load()
+        data["recent"] = [x for x in (data.get("recent") or []) if x != line]
+        _save(data)
+
+
+def clear_all():
+    with _lock:
+        data = _load()
+        data["recent"] = []
+        _save(data)
+
+
+def clear_transcript():
+    try:
+        with open(TRANSCRIPT, "w") as f:
+            f.write("")
+        os.chmod(TRANSCRIPT, 0o600)
+    except OSError:
+        pass
+
+
 def recent_statements():
     return list(_load().get("recent") or [])
 
@@ -88,6 +178,35 @@ class Memory(Module):
     label = "Memory"
     icon = "\U0001F9E0"
     order = 15
+    path = "/memory"
+
+    def register(self, app):
+        from flask import Blueprint, redirect, render_template_string, request
+
+        bp = Blueprint("memory_bp", __name__)
+
+        @bp.route("/memory")
+        def memory_page():
+            return render_template_string(_PAGE, lines=recent_statements(),
+                                          msg=request.args.get("msg", ""),
+                                          transcript_count=transcript_count())
+
+        @bp.route("/memory/forget", methods=["POST"])
+        def memory_forget():
+            forget(request.form.get("line", ""))
+            return redirect("/memory?msg=Forgotten.")
+
+        @bp.route("/memory/clear_all", methods=["POST"])
+        def memory_clear():
+            clear_all()
+            return redirect("/memory?msg=Memory+cleared.")
+
+        @bp.route("/memory/clear_transcript", methods=["POST"])
+        def memory_clear_transcript():
+            clear_transcript()
+            return redirect("/memory?msg=Transcript+deleted.")
+
+        app.register_blueprint(bp)
 
     def standing_context(self):
         return summary_text()
