@@ -37,20 +37,51 @@ def _docx(path):
 
 
 def _odt(path):
+    """Document-order ODT text, ported from the fixed ARKIV extractor.
+
+    Walking by paragraph type breaks tables: a cell holds paragraphs like
+    anywhere else, so every cell becomes its own line and a row loses the
+    label-to-value pairing. A table is therefore emitted one line per row with
+    cells separated, in the position the table occupies in the document.
+    """
     from odf.opendocument import load
     from odf import text as odf_text, teletype, table as odf_table
+    from odf.namespaces import TEXTNS
+
     doc = load(str(path))
     parts = []
-    for para in doc.getElementsByType(odf_text.P):
-        text = teletype.extractText(para).strip()
-        if text:
-            parts.append(text)
-    for tbl in doc.getElementsByType(odf_table.Table):
-        for row in tbl.getElementsByType(odf_table.TableRow):
-            cells = [teletype.extractText(c).strip() for c in row.getElementsByType(odf_table.TableCell)]
-            cells = [c for c in cells if c]
-            if cells:
-                parts.append(" | ".join(cells))
+    table_q = odf_table.Table().qname
+    para_q = odf_text.P().qname
+    head_q = (TEXTNS, "h")
+
+    def walk(node, out):
+        for child in node.childNodes:
+            qname = getattr(child, "qname", None)
+            if qname is None:
+                # Bare text nodes have no qname; a heading keeps its text in
+                # one, so skipping them silently dropped headings.
+                value = str(getattr(child, "data", "") or "").strip()
+                if value:
+                    out.append(value)
+                continue
+            if qname == table_q:
+                for row in child.getElementsByType(odf_table.TableRow):
+                    cells = []
+                    for cell in row.getElementsByType(odf_table.TableCell):
+                        value = teletype.extractText(cell).strip()
+                        if value:
+                            cells.append(" ".join(value.split()))
+                    if cells:
+                        out.append(" | ".join(cells))
+                continue
+            if qname in (para_q, head_q):
+                value = teletype.extractText(child).strip()
+                if value:
+                    out.append(value)
+                continue
+            walk(child, out)
+
+    walk(doc.text, parts)
     return "\n\n".join(parts)
 
 
