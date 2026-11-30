@@ -120,6 +120,39 @@ def recent_entries(limit=40):
     return docs[:limit]
 
 
+def entries_detailed(limit=40):
+    """Entries with their record ids, so one can be corrected or removed."""
+    try:
+        got = _col().get(where={"filename": "wellness_log.txt"})
+        ids = got.get("ids") or []
+        docs = got.get("documents") or []
+    except Exception:
+        return []
+    rows = [{"id": i, "text": d} for i, d in zip(ids, docs) if d]
+    rows.sort(key=lambda r: r["text"], reverse=True)
+    return rows[:limit]
+
+
+def forget_entry(entry_id):
+    if not entry_id:
+        return 0
+    try:
+        _col().delete(ids=[entry_id])
+        return 1
+    except Exception:
+        return 0
+
+
+def update_entry(entry_id, text):
+    if not entry_id or not text.strip():
+        return False
+    try:
+        _col().update(ids=[entry_id], documents=[text.strip()])
+        return True
+    except Exception:
+        return False
+
+
 _PAGE = """<!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -139,7 +172,10 @@ _PAGE = """<!DOCTYPE html>
  .row input { flex:1; }
  button { background:#c0a878; color:#16161a; border:none; border-radius:9px; padding:10px 18px; font-size:15px; font-weight:600; cursor:pointer; white-space:nowrap; }
  ul.entries { list-style:none; padding:0; margin:0; max-height:340px; overflow-y:auto; }
- ul.entries li { padding:7px 0; border-bottom:1px solid #26262e; font-size:14px; }
+ ul.entries li { display:flex; gap:10px; align-items:center; padding:7px 0; border-bottom:1px solid #26262e; font-size:14px; }
+ ul.entries .etext { flex:1; }
+ .edit { color:#c0a878; font-size:12px; text-decoration:none; }
+ button.ghost { background:transparent; border:1px solid #4a3a3a; color:#e0a8a8; padding:3px 9px; font-size:12px; font-weight:400; }
  .muted { color:#8d8a84; font-size:13px; }
  .msg { color:#c0a878; font-size:14px; margin-bottom:10px; }
  a { color:#c0a878; }
@@ -169,7 +205,19 @@ _PAGE = """<!DOCTYPE html>
   <h1>Recent entries</h1>
   <h2>Newest first</h2>
   {% if entries %}
-    <ul class="entries">{% for e in entries %}<li>{{ e }}</li>{% endfor %}</ul>
+    <ul class="entries">
+    {% for e in entries %}
+      <li>
+        <span class="etext">{{ e.text }}</span>
+        <a class="edit" href="/health/edit?id={{ e.id }}">Correct</a>
+        <form method="post" action="/health/forget" style="display:inline"
+              onsubmit="return confirm('Remove this entry for good?')">
+          <input type="hidden" name="id" value="{{ e.id }}">
+          <button class="ghost" type="submit">Forget</button>
+        </form>
+      </li>
+    {% endfor %}
+    </ul>
   {% else %}
     <div class="muted">Nothing logged yet. Entries appear here when you log them, or when a passing remark about your body or mood is recorded.</div>
   {% endif %}
@@ -198,6 +246,43 @@ def counts():
     return (total, today_n)
 
 
+_EDIT = """<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Correct entry</title>
+<link rel="icon" type="image/png" href="/favicon.png">
+<style>
+ body { background:#16161a; color:#e8e6e1; font-family:"Segoe UI",system-ui,sans-serif; margin:0; padding:26px; }
+ .card { max-width:760px; margin:0 auto; background:#1e1e24; border:1px solid #2c2c34; border-radius:14px; padding:22px; }
+ h1 { color:#c0a878; font-size:18px; margin:0 0 12px; font-weight:600; }
+ textarea { width:100%; box-sizing:border-box; min-height:120px; background:#232329; border:1px solid #33333c;
+            color:#e8e6e1; border-radius:9px; padding:10px 12px; font-size:14px; font-family:inherit; margin-bottom:12px; }
+ button { background:#c0a878; color:#16161a; border:none; border-radius:9px; padding:10px 18px; font-size:15px; font-weight:600; cursor:pointer; }
+ a { color:#8d8a84; margin-left:12px; font-size:14px; }
+ .muted { color:#8d8a84; font-size:13px; margin-bottom:12px; }
+</style></head><body>
+<div class="card">
+  <h1>Correct entry</h1>
+  <div class="muted">Edit the wording and save. The old text is replaced, not kept.</div>
+  <form method="post" action="/health/save">
+    <input type="hidden" name="id" value="{{ id }}">
+    <textarea name="text">{{ text }}</textarea>
+    <button type="submit">Save correction</button>
+    <a href="/health">Cancel</a>
+  </form>
+</div>
+</body></html>"""
+
+
+def get_entry(entry_id):
+    try:
+        got = _col().get(ids=[entry_id])
+        docs = got.get("documents") or []
+        return docs[0] if docs else ""
+    except Exception:
+        return ""
+
+
 class Wellness(Module):
     id = "wellness"
     label = "Health"
@@ -216,10 +301,25 @@ class Wellness(Module):
             delta = (series[-1][1] - series[0][1]) if len(series) > 1 else 0.0
             return render_template_string(_PAGE, msg=request.args.get("msg", ""),
                                           total=counts()[0], today=counts()[1],
-                                          entries=recent_entries(40),
+                                          entries=entries_detailed(40),
                                           rules=self.standing_context(),
                                           series=series, svg=weight_svg(series),
                                           delta=delta, span=len(series))
+
+        @bp.route("/health/forget", methods=["POST"])
+        def health_forget():
+            n = forget_entry(request.form.get("id", ""))
+            return redirect(f"/health?msg={('Entry+removed.' if n else 'Entry+not+found.')}")
+
+        @bp.route("/health/edit", methods=["GET"])
+        def health_edit():
+            entry_id = request.args.get("id", "")
+            return render_template_string(_EDIT, id=entry_id, text=get_entry(entry_id))
+
+        @bp.route("/health/save", methods=["POST"])
+        def health_save():
+            ok = update_entry(request.form.get("id", ""), request.form.get("text", ""))
+            return redirect(f"/health?msg={('Correction+saved.' if ok else 'Could+not+save.')}")
 
         @bp.route("/health/add", methods=["POST"])
         def health_add():
