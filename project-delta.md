@@ -74,7 +74,7 @@ server running alongside the first.
 | M2 | Boots cleanly on the target board | **MET** | `compileall` clean on all 31 modules; entry point serves **HTTP 200 on https://192.168.100.2:8443**; TLS guard exits 1 naming missing files; RSS measured 73.9 MB → 508 MB. Required one fix: an `IndentationError` at `jeeves_web.py:545` inherited from `98aeb4b` |
 | M3 | TLS trusted by phone and tablet | **DEFERRED** | Not needed while access is local to the board. mkcert cert already exists in `~/ssl` if it is ever wanted |
 | M4 | Auth, CSRF and interface binding | UNMET | Session auth, CSRF tokens on all POSTs, bind to the tunnel interface rather than `0.0.0.0` |
-| M5 | Backup that restores | **ACTIVE** | `backup/` — `jeeves_backup.py` (`snapshot`, `verify`, `restore`, `selftest`), a manifest, a service and a 03:45 timer. Snapshot quiesces `jeeves-web` for the copy, then encrypts per archive (AES-256, key outside the repo), writes a `.sha256`, and prunes to 30. Verification decrypts, checks the gzip CRC, `PRAGMA integrity_check`, then opens each collection and queries it against the counts recorded at snapshot time. `selftest` passes in 4.4 s and proves a damaged archive and a truncated one are both refused; the real lake was archived and restored in the same run (587 KB, 2 collections, 129 records). Status reaches the Settings page and the greeting. Remaining: install the timer (one root window), the off-device USB export, an escrow drill (PL-46) |
+| M5 | Backup that restores | **ACTIVE** | Installed and proven 2026-11-30 19:00, `jeeves-backup.service` with a 03:45 timer: snapshot quiesced the service inside one second, staged three artifacts, counted the lake at 130 records, wrote a 686 KB archive, and the verification decrypted it, checked the stream, and queried both collections. First defect found by the install: the status file went to `/root/.jeeves` because a root oneshot has root's `HOME`, so the alert channel was dead while the journal looked clean — fixed, with two `selftest` checks so it cannot return. `selftest` passes in 5.5 s and proves a damaged archive and a truncated one are both refused. Remaining: the off-device USB export, an escrow drill with the passphrase typed by hand, and the medium decision (PL-46) |
 | M6 | PWA replaces Telegram | **DEFERRED** | Dropped for the first launch (2026-11-29). Telegram stays retired on privacy grounds; how remote access works is an open question, not a milestone |
 | M7 | One crypto execution path with real limits | UNMET | Choose paper-sim or broker+adapters, delete the others; enforce caps in the execution path; approval gate |
 | M8 | Shipping model tier | UNMET | 3B–4B within 8 GB; embedding model cached at module scope; summariser attached to a model server that actually runs |
@@ -249,6 +249,20 @@ artefact was removed afterwards; `backup-status.json` is absent again, so the Se
 **Open.** M5 cannot be MET without one root window: generate the key, create `/mnt/jeeves-backup`,
 install the two units, and watch the first run. The off-device export waits on the drives, and the
 escrow drill waits on the key existing.
+
+**Same day — the window ran, and it found a defect.** The install completed at 19:00:30: the service
+was stopped and restarted inside the same second, three artifacts staged, the lake counted at 130
+records, a 686 KB archive written, and the verification decrypted it and queried both collections.
+Then the check that mattered: `~/.jeeves/backup-status.json` did not exist. The unit runs as root,
+so `~` was `/root`, and the status file had been written to `/root/.jeeves` — the snapshot was
+recorded where nothing reads it, and the alert channel built an hour earlier was dead while the
+journal looked perfect. A root-owned 600 file at the right path would have failed the same way,
+since the app runs as jeeves. Both are fixed: the status path now derives from the manifest's
+`state` artifact rather than from `HOME`, the file is chowned to the directory it lands in, and a
+run whose result cannot be recorded exits non-zero instead of succeeding. `selftest` gained two
+checks — that the status file exists, and that the derived path is the manifest's — so the defect
+cannot return unnoticed. The failure is in `HANDOVER.md` as a trap, because it is the general shape
+of every root oneshot on this board, not a backup peculiarity.
 
 ### 2026-11-30 — Session 4: from dormant to usable
 

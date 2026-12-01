@@ -76,6 +76,11 @@ Judge answers against the health documents, not against plausibility. Spoiler ba
 
 ## Traps that cost time this session
 
+- **A root oneshot has root's `HOME`.** The backup unit runs as root, so `~/.jeeves` resolved to
+  `/root/.jeeves`: the first installed snapshot succeeded and the status file it wrote was invisible
+  to the app, so the alert channel was dead while looking healthy. Anything the app must read needs
+  its path taken from the manifest and the file owned by the directory it lands in; `selftest` now
+  fails if that derivation regresses.
 - **`pkill -f <name>` kills its own shell** if the pattern appears later in the same command line.
   Use the bracket form (`"[j]eeves_web"`) and keep the literal name out of the rest of the command,
   or kill by PID from `ss -ltnp`.

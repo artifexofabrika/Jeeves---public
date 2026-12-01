@@ -69,26 +69,58 @@ def log(message):
         pass  # a log that cannot be written must not fail the backup
 
 
-def write_status(state, **fields):
-    """Merge-write the status file the Settings page reads. Never raises."""
+def status_path():
+    """Where the status file goes: the state directory the manifest names.
+
+    The unit runs as root, so `~` is root's home and a status file written
+    there is invisible to the web app and to its owner. The path comes from the
+    manifest instead — the artifact owned `state` — which is the same directory
+    the Settings page reads, with an environment override for tests.
+    """
+    override = os.getenv("JEEVES_BACKUP_STATUS")
+    if override:
+        return override
     try:
-        os.makedirs(os.path.dirname(STATUS), exist_ok=True)
+        for kind, owner, target, _ in parse_manifest(MANIFEST):
+            if kind == "DIR" and owner == "state":
+                return os.path.join(target, "backup-status.json")
+    except (OSError, BackupError):
+        pass
+    return STATUS
+
+
+def write_status(state, **fields):
+    """Merge-write the status file the Settings page reads. Returns success.
+
+    Ownership follows the containing directory rather than the caller: root
+    writes the file, jeeves must read it, and a root-owned 600 file is a
+    failure that looks exactly like no backup having run.
+    """
+    try:
+        path = status_path()
+        directory = os.path.dirname(path)
+        os.makedirs(directory, exist_ok=True)
         current = {}
         try:
-            with open(STATUS) as f:
+            with open(path) as f:
                 current = json.load(f)
         except (OSError, ValueError):
             current = {}
         current.update({k: v for k, v in fields.items() if v is not None})
         current["state"] = state
         current["state_at"] = now()
-        tmp = STATUS + ".tmp"
+        tmp = path + ".tmp"
         with open(tmp, "w") as f:
             json.dump(current, f, indent=2, sort_keys=True)
         os.chmod(tmp, 0o600)
-        os.replace(tmp, STATUS)
+        if os.geteuid() == 0:
+            owner = os.stat(directory)
+            os.chown(tmp, owner.st_uid, owner.st_gid)
+        os.replace(tmp, path)
+        return True
     except OSError as exc:
-        log("WARN  could not write status file %s: %s" % (STATUS, exc))
+        log("FAIL  could not write %s: %s" % (status_path(), exc))
+        return False
 
 
 def run(cmd, **kwargs):
@@ -426,9 +458,14 @@ def cmd_snapshot(args):
         log("DONE  wrote %s (%d KB, %d collections, %d records)"
             % (os.path.basename(out), size // 1024, len(counts["collections"]),
                sum(c["count"] for c in counts["collections"].values())))
-        write_status("snapshot", last_attempt=now(), last_success=now(), archive=os.path.basename(out),
-                     bytes=size, sha256=checksum, retained=len(archives), error="",
-                     missing=len(missing), collections=counts["collections"])
+        recorded = write_status("snapshot", last_attempt=now(), last_success=now(),
+                                archive=os.path.basename(out), bytes=size, sha256=checksum,
+                                retained=len(archives), error="", missing=len(missing),
+                                collections=counts["collections"])
+        if not recorded:
+            log("FAIL  the archive was written but its status could not be recorded, so nothing")
+            log("      would report a failure next time. Counted as a failure.")
+            return 1
         if missing:
             log("FAIL  %d artifact(s) missing; the archive is incomplete" % len(missing))
             write_status("failed", last_attempt=now(), error="missing: " + ", ".join(missing))
@@ -498,7 +535,9 @@ def cmd_verify(args):
         log("DONE  %s is restorable (%d collections, %d records)"
             % (name, len(index["lake"]["collections"]),
                sum(c["count"] for c in index["lake"]["collections"].values())))
-        write_status("snapshot", last_verified=now(), verified_archive=name, verify_error="")
+        if not write_status("snapshot", last_verified=now(), verified_archive=name, verify_error=""):
+            log("FAIL  the archive verified but the result could not be recorded")
+            return 1
         return 0
     except (BackupError, OSError, KeyError, ValueError) as exc:
         log("FAIL  %s is not restorable: %s" % (name, exc))
@@ -556,15 +595,14 @@ def _synthetic_lake(path):
 
 def cmd_selftest(args):
     """Prove the cycle, and prove the guards bite, without touching live data."""
-    global BACKUP_DIR, KEY_FILE, MANIFEST, STATUS, LOG, QUIESCE
-    saved = (BACKUP_DIR, KEY_FILE, MANIFEST, STATUS, LOG, QUIESCE)
+    global BACKUP_DIR, KEY_FILE, MANIFEST, LOG, QUIESCE
+    saved = (BACKUP_DIR, KEY_FILE, MANIFEST, LOG, QUIESCE, os.environ.get("JEEVES_BACKUP_STATUS"))
     workspace = tempfile.mkdtemp(prefix="jeeves-backup-selftest-")
-    ok = 0
     try:
         BACKUP_DIR = os.path.join(workspace, "archives")
         KEY_FILE = os.path.join(workspace, "key")
         MANIFEST = os.path.join(workspace, "artifacts.txt")
-        STATUS = os.path.join(workspace, "status.json")
+        os.environ["JEEVES_BACKUP_STATUS"] = os.path.join(workspace, "status.json")
         LOG = os.path.join(workspace, "log")
         QUIESCE = "none"
         os.makedirs(BACKUP_DIR)
@@ -595,6 +633,23 @@ def cmd_selftest(args):
             print("PASS  %s" % label, flush=True)
 
         step("snapshot", cmd_snapshot(argparse.Namespace()))
+        status_file = os.environ["JEEVES_BACKUP_STATUS"]
+        if not os.path.isfile(status_file):
+            raise BackupError("no status file was written to %s" % status_file)
+        with open(status_file) as f:
+            recorded = json.load(f)
+        if recorded.get("state") != "snapshot" or not recorded.get("last_success"):
+            raise BackupError("status file does not record a successful snapshot: %r" % recorded)
+        print("PASS  status file records the run", flush=True)
+
+        # Without the override the path must come from the manifest: under
+        # systemd HOME is root's, and a status file written there is invisible.
+        os.environ.pop("JEEVES_BACKUP_STATUS", None)
+        derived = status_path()
+        os.environ["JEEVES_BACKUP_STATUS"] = status_file
+        if derived != os.path.join(state, "backup-status.json"):
+            raise BackupError("status path is %r, not the manifest state directory %r" % (derived, state))
+        print("PASS  status path derives from the manifest, not from HOME", flush=True)
         archives = [n for n in os.listdir(BACKUP_DIR) if n.endswith(".tar.gz.enc")]
         if len(archives) != 1:
             raise BackupError("expected one archive, found %d" % len(archives))
@@ -644,7 +699,11 @@ def cmd_selftest(args):
         print("SELFTEST FAIL  %s" % exc, flush=True)
         return 1
     finally:
-        BACKUP_DIR, KEY_FILE, MANIFEST, STATUS, LOG, QUIESCE = saved
+        BACKUP_DIR, KEY_FILE, MANIFEST, LOG, QUIESCE = saved[:5]
+        if saved[5] is None:
+            os.environ.pop("JEEVES_BACKUP_STATUS", None)
+        else:
+            os.environ["JEEVES_BACKUP_STATUS"] = saved[5]
         shutil.rmtree(workspace, ignore_errors=True)
 
 
