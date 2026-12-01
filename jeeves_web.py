@@ -405,8 +405,9 @@ HTML_TEMPLATE = """<!DOCTYPE html>
   input[type=text]:focus { outline:none; border-color:var(--accent); }
   button { background:var(--accent); color:#16161a; border:none; border-radius:10px; padding:0 18px; font-size:15px; font-weight:600; cursor:pointer; }
   button:disabled { opacity:.45; cursor:default; }
-  #spk { background:transparent; border:1px solid #33333c; color:var(--ink); padding:3px 9px; font-size:14px; font-weight:400; border-radius:8px; cursor:pointer; margin-left:10px; }
-  #spk.off { opacity:.4; }
+  #spk { background:transparent; border:1px solid #33333c; color:var(--ink); padding:3px 9px; font-size:15px; font-weight:400; border-radius:8px; cursor:pointer; margin-left:10px; }
+  #spk.on { border-color:#4f7a4a; color:#a8d49a; background:#1d2a1d; }
+  #spk.off { border-color:#8a3b36; color:#e0877f; background:#2a1f20; }
   #mic { background:transparent; border:1px solid #33333c; color:var(--ink); padding:0 12px; font-size:18px; font-weight:400; border-radius:8px; cursor:pointer; }
   #mic.live { border-color:#c0564f; color:#f0c7c9; background:#2a1f20; }
 </style>
@@ -437,8 +438,21 @@ var spk = document.getElementById("spk");
 var speakOn = true;
 try {
   var saved = localStorage.getItem("jeeves_speak");
-  if (saved === "0") { speakOn = false; spk.className = "off"; }
+  if (saved === "0") { speakOn = false; }
 } catch (e) {}
+
+// Both the icon and the colour have to say which state it is in. A speaker
+// that is merely dimmed reads as broken rather than muted, especially at the
+// size this sits on a phone. Built from code points rather than JS unicode
+// escapes: this text lives inside a Python string, which reads a surrogate
+// escape as a lone surrogate and then cannot encode the page at all.
+function renderSpeaker() {
+  spk.textContent = speakOn ? String.fromCodePoint(0x1F50A) : String.fromCodePoint(0x1F507);
+  spk.title = speakOn ? "Voice replies on - tap to silence"
+                      : "Voice replies off - tap to hear them";
+  spk.className = speakOn ? "on" : "off";
+}
+renderSpeaker();
 var voice = null;
 
 function pickVoice() {
@@ -469,7 +483,7 @@ if (window.speechSynthesis) {
 
 spk.addEventListener("click", function () {
   speakOn = !speakOn;
-  spk.className = speakOn ? "" : "off";
+  renderSpeaker();
   try { localStorage.setItem("jeeves_speak", speakOn ? "1" : "0"); } catch (e) {}
   if (!speakOn) {
     // Stop whatever is speaking right now: the Audio element for Piper and
@@ -722,24 +736,61 @@ def tts():
             pass
 
 
-_STT = {"model": None, "lock": None}
+_STT = {"model": None, "lock": None, "last_used": 0.0, "in_flight": 0, "reaper": False}
+_STT_IDLE_SECONDS = float(os.getenv("JEEVES_STT_IDLE_SECONDS", "300"))
+
+
+def _stt_release(reason):
+    """Give the transcription model's memory back to the board.
+
+    It is about 500 MB and it used to stay resident for ever after a single
+    dictation. This board has 7.4 GB, llama-server holds 3.5 of them and the
+    embedding model another 0.5, so a resident Whisper pushed the machine into
+    swap and a five-second answer became fifteen. The embedding model is needed
+    on every record question; Whisper is needed only while he is speaking.
+    """
+    import gc
+    _STT["model"] = None
+    gc.collect()
+    print("STT: released the model (%s)" % reason, flush=True)
+
+
+def _stt_reaper():
+    """One daemon thread: unload Whisper once it has gone quiet."""
+    import time as _time
+    while True:
+        _time.sleep(30)
+        try:
+            with _STT["lock"]:
+                if (_STT["model"] is not None and not _STT["in_flight"]
+                        and _time.time() - _STT["last_used"] > _STT_IDLE_SECONDS):
+                    _stt_release("idle for %d s" % _STT_IDLE_SECONDS)
+        except Exception as exc:  # noqa: BLE001
+            print("STT: reaper failed: %s" % exc, flush=True)
 
 
 def _stt_model():
-    """Load the transcription model once, on first use.
+    """Load the transcription model on first use, and start the reaper.
 
-    Lazy because a cold load takes over a minute, and the web service must not
-    sit unresponsive for that at every restart.
+    Lazy because a cold load takes a while, and the web service must not sit
+    unresponsive for that at every restart. Idle-unloaded because keeping it
+    was costing every reply.
     """
     import threading
+    import time as _time
     if _STT["lock"] is None:
         _STT["lock"] = threading.Lock()
+    if not _STT["reaper"]:
+        _STT["reaper"] = True
+        threading.Thread(target=_stt_reaper, daemon=True).start()
     if _STT["model"] is None:
         with _STT["lock"]:
             if _STT["model"] is None:
                 from faster_whisper import WhisperModel
+                started = _time.time()
                 _STT["model"] = WhisperModel("small.en", device="cpu",
                                              compute_type="int8", cpu_threads=6)
+                print("STT: model loaded in %.1f s" % (_time.time() - started), flush=True)
     return _STT["model"]
 
 
@@ -755,9 +806,16 @@ def stt():
     os.close(fd)
     upload.save(path)
     try:
+        import time as _time
         model = _stt_model()
-        segments, info = model.transcribe(path, language="en", beam_size=5, vad_filter=True)
-        text = " ".join(s.text.strip() for s in segments).strip()
+        _STT["in_flight"] += 1
+        _STT["last_used"] = _time.time()
+        try:
+            segments, info = model.transcribe(path, language="en", beam_size=5, vad_filter=True)
+            text = " ".join(s.text.strip() for s in segments).strip()
+        finally:
+            _STT["in_flight"] -= 1
+            _STT["last_used"] = _time.time()
         return jsonify({"text": text, "seconds": round(info.duration, 1)})
     except Exception as exc:  # noqa: BLE001
         return jsonify({"error": type(exc).__name__}), 500
@@ -1482,4 +1540,20 @@ if __name__ == "__main__":
         sys.exit(1)
     scheme = "https" if ssl_context else "http"
     print(f"Jeeves web interface starting on {scheme}://{WEB_HOST}:{WEB_PORT}")
+
+    # Warm the retrieval model in the background. Every record question needs
+    # it, and paying for the load inside the first answer cost about fifteen
+    # seconds, which is exactly the regression it looked like from the outside.
+    def _warm():
+        import time as _time
+        started = _time.time()
+        try:
+            import modules.lake.retrieve as _retrieve
+            _retrieve._semantic("warm up", 1)
+            print("Warm: retrieval model ready in %.1f s" % (_time.time() - started), flush=True)
+        except Exception as exc:  # noqa: BLE001
+            print("Warm: retrieval model did not load: %s" % exc, flush=True)
+
+    import threading as _threading
+    _threading.Thread(target=_warm, daemon=True).start()
     app.run(host=WEB_HOST, port=WEB_PORT, debug=False, ssl_context=ssl_context)

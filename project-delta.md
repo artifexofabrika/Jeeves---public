@@ -301,6 +301,32 @@ transcribed exactly — so if the browser flow still misbehaves the fault is in 
 recogniser. There is no JavaScript engine on the board and none on the Windows box, which is why the
 syntax check had to go through the browser: worth remembering for the next inline-script change.
 
+**Latency, measured rather than guessed (20:20).** The model never slowed down: generation is a flat
+17 tok/s all day (median 17.2, max 18.9), because it is the board's ceiling at this size and quant.
+What varies is what happens before generation, and two of those were mine.
+
+- A record question builds a 1488-token prompt: 404 of standing rules and recent statements, 397 of
+  self-knowledge, ~120 of persona and guard, ~550 of two retrieved chunks. Prefill at 516 tok/s is
+  2.9 s; generation of a 25-40 token answer at 16.5 tok/s is 1.6-2.4 s.
+- **Retrieval is 12.3 s cold and 0.07 s warm.** That single number explains the whole complaint: every
+  `kill -9` restart today (four of them) reset the embedding model, so the first record question
+  afterwards paid twelve seconds on top of the answer.
+- **Whisper stayed resident for ever after one dictation**, adding ~0.8 GB to the web process and
+  pushing the board into zram swap — 1353 MB of it — which slows everything that follows.
+
+Fixed: the retrieval model is warmed in a background thread at startup, so the twelve seconds fall
+before anyone asks anything; the transcription model is released after five minutes idle
+(`JEEVES_STT_IDLE_SECONDS`), proved by shortening the window to 45 s and watching "STT: released the
+model" with the web process falling from 1.14 GB to 1.02 GB; and the speaker toggle now shows its
+state as icon and colour rather than a slight dimming. Steady state afterwards: casual question
+0.18 s, record question 5.8-6.7 s, web process 540 MB.
+
+Two things broke and were fixed inside the same hour, both mine. An inline `\u` escape in the page's
+JavaScript is read by *Python*, which turned a surrogate pair into a lone surrogate and made `/`
+return 500 until it was moved to `String.fromCodePoint`; then the comment explaining it reintroduced
+the same fault as a truncated escape. Both are in `HANDOVER.md` as traps, since the page's script
+lives inside a Python string and the failure mode is a 500 rather than a visible JavaScript error.
+
 **Open.** The off-device copy waits on the annex board, per the owner's ruling on LUKS (decision
 above, PL-46). Until then the only archive copies are on the same NVMe as the data.
 

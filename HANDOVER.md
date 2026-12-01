@@ -89,6 +89,13 @@ Judge answers against the health documents, not against plausibility. Spoiler ba
   in `jeeves_web.py`, so a syntax error there breaks the microphone *and* the send button with no
   server-side trace. Syntax-check the served page before handing it over: fetch `/`, wrap the inline
   script in `new Function(...)` inside the browser tool, and read the result.
+- **Never put a `\u` escape in the page's inline JavaScript.** Python reads the template string first,
+  so `\uD83D\uDD0A` becomes a lone surrogate and `/` returns 500 with a UnicodeEncodeError, and a
+  truncated `\u` in a *comment* is a SyntaxError that stops the service compiling. Use
+  `String.fromCodePoint(0x1F50A)`, or the `&#...;` entities the template already uses.
+- **The first record question after a restart costs twelve seconds** while the embedding model loads.
+  Startup warms it in a background thread for that reason; if a change removes that warm-up, the
+  first answer after every restart pays it again.
 - **A root oneshot has root's `HOME`.** The backup unit runs as root, so `~/.jeeves` resolved to
   `/root/.jeeves`: the first installed snapshot succeeded and the status file it wrote was invisible
   to the app, so the alert channel was dead while looking healthy. Anything the app must read needs
