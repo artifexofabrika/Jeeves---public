@@ -358,6 +358,20 @@ goes out, so his own reply is never recorded, and the microphone reopens on the 
 `ended` event, which is what makes the loop conversational rather than three taps per turn. One more
 tap closes it for good.
 
+**Search that actually searches, 21:10.** He kept asking for the gold price and being told search was
+enabled. The cause was routing: search fired only when the message *began* with "search", "look up" or
+"google", so every ordinary phrasing fell through to a canned line. Now an explicit verb anywhere in
+the sentence searches, and so does a question about a live figure — the owner's ruling that such a
+question is itself the request (I1 permits what he asks for; nothing fans out on its own). Answers are
+labelled "From the web, not your records". Query building had to be fixed too: "spot price of gold"
+returns three hits in 1.2 s, "what the spot price of gold is per ounce" returns none, so the asking is
+stripped and the copula clause cut.
+
+Measured after the change: transcription 3.9 s warm for 4.4 s of audio, 6.8 s cold including the model
+load; search 1.2 s; record answer 5.8-6.7 s; casual 0.18 s. The transcription model is now selectable
+(`JEEVES_STT_MODEL`, default `small.en`) so `base.en` can be tried without a code change. Silence
+window is 2.5 s.
+
 **Open.** The off-device copy waits on the annex board, per the owner's ruling on LUKS (decision
 above, PL-46). Until then the only archive copies are on the same NVMe as the data.
 

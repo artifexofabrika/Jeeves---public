@@ -571,7 +571,7 @@ var recorder = null;
 var chunks = [];
 var watcher = null;
 var AUTOSEND = true;      // one tap: you speak, you pause, it stops and sends
-var SILENCE_MS = 3000;    // a pause this long ends the recording; 1100 was cutting him off mid-thought
+var SILENCE_MS = 2500;    // a pause this long ends the recording; 1100 was cutting him off mid-thought
 var SPEECH_RMS = 0.012;   // above this is voice, below is room
 
 function stopWatcher() {
@@ -855,9 +855,10 @@ def _stt_model():
             if _STT["model"] is None:
                 from faster_whisper import WhisperModel
                 started = _time.time()
-                _STT["model"] = WhisperModel("small.en", device="cpu",
+                model_name = os.getenv("JEEVES_STT_MODEL", "small.en")
+                _STT["model"] = WhisperModel(model_name, device="cpu",
                                              compute_type="int8", cpu_threads=6)
-                print("STT: model loaded in %.1f s" % (_time.time() - started), flush=True)
+                print("STT: %s loaded in %.1f s" % (model_name, _time.time() - started), flush=True)
     return _STT["model"]
 
 
@@ -878,7 +879,7 @@ def stt():
         _STT["in_flight"] += 1
         _STT["last_used"] = _time.time()
         try:
-            segments, info = model.transcribe(path, language="en", beam_size=5, vad_filter=True)
+            segments, info = model.transcribe(path, language="en", beam_size=1, vad_filter=True)
             text = " ".join(s.text.strip() for s in segments).strip()
         finally:
             _STT["in_flight"] -= 1
@@ -898,6 +899,35 @@ def modules_api():
     return jsonify([{"id": getattr(m, "id", ""), "label": getattr(m, "label", ""),
                      "order": getattr(m, "order", 100), "path": getattr(m, "path", "")}
                     for m in sorted(MODULES, key=lambda x: getattr(x, "order", 100))])
+
+LIVE_FACT_WORDS = ("price", "cost", "exchange rate", "how much is", "how much are",
+                   "worth", "weather", "forecast", "news", "headline", "score",
+                   "who won", "stock price", "share price", "quote", "market price",
+                   "spot price")
+
+
+def _search_query(text):
+    """Strip the asking out of a search request, leaving the thing to look up.
+
+    "Can you tell me what the spot price of gold is per ounce" has to become
+    "spot price of gold": a provider asked about the asking returns nothing.
+    """
+    q = (text or "").strip()
+    q = re.sub(r"^(hi|hello|hey|beaker|jeeves)[,!\s]+", "", q, flags=re.I)
+    q = re.sub(r"^(can|could|would|will|do)\s+you\s+(please\s+)?(know\s+)?", "", q, flags=re.I)
+    q = re.sub(r"^i\s+(just\s+)?(want|would\s+like)\s+(to\s+know\s+|you\s+to\s+)?", "", q, flags=re.I)
+    q = re.sub(r"^(please\s+)?(search|look\s*up|lookup|google)\s+(the\s+)?"
+               r"(internet|web|online)?\s*(for\s+)?", "", q, flags=re.I)
+    q = re.sub(r"^(and\s+)?(tell|show|give)\s+me\s+", "", q, flags=re.I)
+    q = re.sub(r"^(what|which|who|when|where|how)\s+(is|are|was|were|the|do|does)?\s*", "", q, flags=re.I)
+    q = re.sub(r"^the\s+", "", q, flags=re.I)
+    q = re.sub(r"\s+(for me|please)\s*$", "", q, flags=re.I)
+    q = re.sub(r"\s+(today|right now|now)\s*$", "", q, flags=re.I)
+    # Cut the copula clause: "spot price of gold is per ounce" -> "spot price of gold".
+    q = re.split(r"\s+(?:is|are|was|were)\s+", q)[0]
+    q = q.strip(" .?!,")
+    return q if len(q) >= 3 else (text or "").strip(" .?!")
+
 
 @app.route('/chat', methods=['POST'])
 def chat():
@@ -966,47 +996,56 @@ def chat():
         lake_utils.store_raw_message(user_msg)
         return jsonify({'reply': reply})
 
-    # ---- Explicit web search ------------------------------------------
-    # Labelled as web, never blended into the record. Invariant I2.
-    for _pfx in ("/search ", "search ", "look up ", "google "):
-        if lower_msg.startswith(_pfx):
-            query = user_msg[len(_pfx):].strip()
-            if not query:
-                return jsonify({'reply': "What shall I search for, sir?"})
-            if os.getenv("WEB_SEARCH_ENABLED", "false").lower() != "true":
-                return jsonify({'reply': (
-                    "Search is switched off, sir. Set WEB_SEARCH_ENABLED=true in ~/.env "
-                    "and restart the service if you want me to look outside the house."
-                )})
-            try:
-                hits = web_search.search(query, max_results=3, daily_limit=50)
-            except Exception as exc:  # noqa: BLE001
-                return jsonify({'reply': f"Search failed: {type(exc).__name__}."})
-            if not hits:
-                return jsonify({'reply': (
-                    "The search returned nothing, sir. That may be the network or the provider "
-                    "refusing the query; nothing from your records was involved."
-                )})
-            lines = ["From the web, not your records:"]
-            for i, hit in enumerate(hits, 1):
-                lines.append(f"{i}. {hit.get('title', '')} \u2014 {hit.get('snippet', '')[:200]}")
-            return jsonify({'reply': "\n".join(lines)})
+    # ---- Web search -------------------------------------------------------
+    # Invariant I1: a search he asks for may go out; nothing fans out silently.
+    # Owner's ruling, 2026-11-30: a question about a live external fact *is* the
+    # request, so both forms search. Prefix matching alone left every ordinary
+    # phrasing ("can you tell me the price of gold") answering "search is
+    # enabled" without ever searching, which is the loop he kept falling into.
+    web_on = os.getenv("WEB_SEARCH_ENABLED", "false").lower() == "true"
+    capability_q = any(k in lower_msg for k in (
+        "do you have access", "can you search", "are you able to search",
+        "do you have internet", "do you have web", "can you access the internet",
+        "do you have the internet", "can you go online"))
+    search_intent = any(v in lower_msg for v in (
+        "search", "look up", "lookup", "google", "find online", "look online"))
+    is_personal = any(kw in lower_msg for kw in PERSONAL_KEYWORDS)
+    live_fact = (not is_personal) and any(w in lower_msg for w in LIVE_FACT_WORDS)
 
-
-    # Answer from the store itself. The model must not adjudicate whether
-    # Jeeves keeps health records; the collection count does.
-    if any(k in lower_msg for k in ("internet", "web search", "online", "google", "search the web")):
-        web_on = os.getenv("WEB_SEARCH_ENABLED", "false").lower() == "true"
+    if capability_q:
         if web_on:
             return jsonify({'reply': (
-                "Internet search is enabled, sir. I will use it only when the lake has nothing, "
-                "and every result is labelled as coming from the web rather than from your records."
+                "Yes, sir. Search is enabled and it is the only thing that ever leaves this "
+                "house. Ask a live question, or say search and then what you want, and the "
+                "answer comes back labelled as coming from outside."
             )})
         return jsonify({'reply': (
-            "No, sir. Internet search is switched off on this machine, so I have no access to the "
-            "web at all. Everything I answer comes from your own records or from the model itself, "
-            "and when it is from the model I should say so."
+            "No, sir. Search is switched off on this machine, so nothing here reaches the web. "
+            "Set WEB_SEARCH_ENABLED=true in ~/.env and restart if you want it."
         )})
+
+    if search_intent or live_fact:
+        query = _search_query(user_msg) or user_msg.strip(" .?!")
+        if not web_on:
+            return jsonify({'reply': (
+                "Search is switched off, sir, so I cannot look that up. Set "
+                "WEB_SEARCH_ENABLED=true in ~/.env and restart the service."
+            )})
+        try:
+            hits = web_search.search(query, max_results=3, daily_limit=50)
+        except Exception as exc:  # noqa: BLE001
+            return jsonify({'reply': "Search failed: " + type(exc).__name__ + "."})
+        if not hits:
+            return jsonify({'reply': (
+                "I searched the web for " + query + " and got nothing back, sir. That is the "
+                "network or the provider refusing, not your records."
+            )})
+        lines = ["I searched the web for " + query + ". From the web, not your records:"]
+        for i, hit in enumerate(hits, 1):
+            title = str(hit.get('title', ''))[:120]
+            snippet = str(hit.get('snippet', ''))[:160]
+            lines.append(str(i) + ". " + title + " - " + snippet)
+        return jsonify({'reply': "\n".join(lines)})
     if ("add to wellness" not in lower_msg) and any(
             k in lower_msg for k in ("health data", "wellness", "food intake",
                                      "what do you record", "do you record",
@@ -1125,23 +1164,6 @@ def chat():
         capture_exchange(user_msg, reply)
         lake_utils.store_raw_message(user_msg)
         return jsonify({'reply': reply})
-
-    # Live facts about the world are not in his records and are not in the model,
-    # which does not know today's gold price and must not pretend to. On
-    # 2026-11-30 it answered "$1,850" to exactly that question. A valet that
-    # invents a number is the one failure this appliance exists to prevent, so
-    # this refuses deterministically rather than asking the model nicely.
-    is_personal = any(kw in lower_msg for kw in PERSONAL_KEYWORDS)
-    LIVE_FACT_WORDS = ("price", "cost", "exchange rate", "how much is", "how much are",
-                       "worth", "weather", "forecast", "news", "headline", "score",
-                       "who won", "stock price", "share price", "quote", "market price",
-                       "spot price")
-    if not is_personal and any(w in lower_msg for w in LIVE_FACT_WORDS):
-        return jsonify({'reply': (
-            "I do not know that, sir, and I will not guess at it: a live figure is not in your "
-            "records and it is not in me. Ask me to search and I will look it up, and the "
-            "answer will be marked as coming from outside the house."
-        )})
 
     # Fast path: casual, non-personal messages skip retrieval for speed
     if not is_personal:
