@@ -29,6 +29,15 @@ the same names, and a case-insensitive duplicate scan of the tree must return no
 (conversation), `voices/` (Piper model), `backup-status.json` (last backup result, read by the
 Settings page and the greeting).
 
+**Forgotten password.** `~/.env` no longer carries one, so the shell is the only route. From
+`~/jeeves`, write a new verifier and restart:
+
+    ~/jeeves-env/bin/python3 -c "import jeeves_auth; jeeves_auth.set_password('new-one', strict=False)"
+    kill -9 $(systemctl show -p MainPID --value jeeves-web)
+
+`auth.json` is inside every backup, so an archive is the other way back.
+
+
 ## Backup
 
 `backup/jeeves_backup.py` — `snapshot`, `verify`, `restore`, `selftest`. `backup/README.md` is the
