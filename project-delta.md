@@ -309,6 +309,13 @@ what actually differs from the deployed board. That surfaced a missing `.gitattr
 copy, restored from the repository. The four deleted modules are gone from Windows too, so no future
 scp list can resurrect them.
 
+Last, a fault found by asking the appliance a question rather than by reading code: "how many entries
+are in my data lake" was refused, because the deterministic inventory route keyed on `what`/`which`/
+`list` and not on `how many`, so the question fell through to the grounded-answer path and was
+honestly declined. `count`, `number of`, `size of` and `how much` are now triggers too. Verified:
+the question answers with the real inventory (132 records, sources named) and "what is my protein
+target" still answers from the records rather than the inventory, so the widening did not overreach.
+
 ### 2026-11-30 — Session 4: from dormant to usable
 
 Started from a repo whose entry point could not even parse. Ended with a working appliance.

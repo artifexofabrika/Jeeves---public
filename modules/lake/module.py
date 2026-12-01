@@ -284,7 +284,8 @@ class DataLake(Module):
         if "lake" not in low:
             return None
         if not any(k in low for k in ("what", "which", "index", "contain", "hold",
-                                      "have", "tell me", "show me", "list")):
+                                      "have", "tell me", "show me", "list",
+                                      "how many", "how much", "count", "number of", "size of")):
             return None
         rows = inventory()
         if rows is None:
