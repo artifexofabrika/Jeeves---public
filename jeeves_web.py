@@ -407,8 +407,8 @@ HTML_TEMPLATE = """<!DOCTYPE html>
   button:disabled { opacity:.45; cursor:default; }
   #spk { background:transparent; border:1px solid #33333c; color:var(--ink); padding:3px 9px; font-size:14px; font-weight:400; border-radius:8px; cursor:pointer; margin-left:10px; }
   #spk.off { opacity:.4; }
-  #mic { background:transparent; border:1px solid #33333c; color:var(--ink); padding:3px 9px; font-size:14px; font-weight:400; border-radius:8px; cursor:pointer; margin-left:6px; }
-  #mic.live { border-color:#c0564f; color:#f0c7c9; }
+  #mic { background:transparent; border:1px solid #33333c; color:var(--ink); padding:0 12px; font-size:18px; font-weight:400; border-radius:8px; cursor:pointer; }
+  #mic.live { border-color:#c0564f; color:#f0c7c9; background:#2a1f20; }
 </style>
 </head>
 <body>
@@ -416,12 +416,13 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 <!--NAV-->
 </nav>
 <main>
-<header><span class="name">Jeeves</span><button id="spk" title="Speak replies">&#128266;</button><button id="mic" title="Speak to Jeeves">&#127908;</button><span class="state" id="state">ready</span></header>
+<header><span class="name">Jeeves</span><button id="spk" title="Speak replies">&#128266;</button><span class="state" id="state">ready</span></header>
 <div id="log"><div class="wrap" id="wrap">
   <div class="m jeeves"><div class="b">Good day, sir.</div></div>
 </div></div>
 <form id="f">
   <div class="row">
+    <button type="button" id="mic" title="Speak to Jeeves">&#127908;</button>
     <input type="text" id="q" autocomplete="off" autofocus placeholder="Speak to Jeeves...">
     <button type="submit" id="send">Send</button>
   </div>
@@ -519,9 +520,56 @@ function add(cls, text) {
 var mic = document.getElementById("mic");
 var recorder = null;
 var chunks = [];
+var watcher = null;
+var AUTOSEND = true;      // one tap: you speak, you pause, it stops and sends
+var SILENCE_MS = 1100;    // a pause this long ends the recording
+var SPEECH_RMS = 0.012;   // above this is voice, below is room
+
+function stopWatcher() {
+  if (watcher) {
+    clearInterval(watcher.timer);
+    try { watcher.ctx.close(); } catch (e) {}
+    watcher = null;
+  }
+}
+
+// End the recording when he stops talking, so the button is pressed once.
+// It never fires before something has been said, so a stray tap simply cancels.
+function watchSilence(stream) {
+  var Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!Ctx) return;
+  var ctx = new Ctx();
+  var analyser = ctx.createAnalyser();
+  analyser.fftSize = 2048;
+  ctx.createMediaStreamSource(stream).connect(analyser);
+  if (ctx.resume) { ctx.resume(); }
+  var buf = new Float32Array(analyser.fftSize);
+  var spoke = false, quietSince = 0;
+  watcher = {
+    ctx: ctx,
+    timer: setInterval(function () {
+      if (!recorder || recorder.state !== "recording") { stopWatcher(); return; }
+      analyser.getFloatTimeDomainData(buf);
+      var sum = 0;
+      for (var i = 0; i < buf.length; i++) { sum += buf[i] * buf[i]; }
+      var rms = Math.sqrt(sum / buf.length);
+      if (rms >= SPEECH_RMS) { spoke = true; quietSince = 0; return; }
+      if (!spoke) { return; }
+      if (!quietSince) { quietSince = Date.now(); return; }
+      if (Date.now() - quietSince >= SILENCE_MS) {
+        state.textContent = "transcribing...";
+        recorder.stop();
+      }
+    }, 100)
+  };
+}
 
 mic.addEventListener("click", function () {
-  if (recorder && recorder.state === "recording") { recorder.stop(); return; }
+  if (recorder && recorder.state === "recording") {
+    state.textContent = "transcribing...";
+    recorder.stop();
+    return;
+  }
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
     add("err", "This browser will not offer a microphone on an untrusted certificate.");
     return;
@@ -531,6 +579,7 @@ mic.addEventListener("click", function () {
     recorder = new MediaRecorder(stream);
     recorder.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
     recorder.onstop = function () {
+      stopWatcher();
       stream.getTracks().forEach(function (t) { t.stop(); });
       mic.className = "";
       var blob = new Blob(chunks, { type: recorder.mimeType || "audio/webm" });
@@ -543,8 +592,17 @@ mic.addEventListener("click", function () {
         .then(function (d) {
           state.textContent = "ready";
           send.disabled = false;
-          if (d.text) { q.value = d.text; q.focus(); }
-          else { add("err", "Nothing recognised" + (d.error ? ": " + d.error : "")); }
+          if (d.text) {
+            q.value = d.text;
+            if (AUTOSEND) {
+              var form = document.getElementById("f");
+              if (form.requestSubmit) { form.requestSubmit(); }
+              else { form.dispatchEvent(new Event("submit", { cancelable: true })); }
+            } else { q.focus(); }
+          } else {
+            add("err", "Nothing recognised" + (d.error ? ": " + d.error : "") +
+                ". Try once more, a little closer to the microphone.");
+          }
         })
         .catch(function (err) {
           state.textContent = "ready";
@@ -555,6 +613,7 @@ mic.addEventListener("click", function () {
     recorder.start();
     mic.className = "live";
     state.textContent = "listening...";
+    watchSilence(stream);
   }).catch(function (err) {
     add("err", "Microphone unavailable: " + err.message);
   });

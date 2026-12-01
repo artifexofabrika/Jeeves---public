@@ -286,6 +286,20 @@ therefore the key that opens the archives. The drill's own cleanup failed on the
 had made in `/tmp`, and the plaintext tarball it produced was removed — a reminder that a
 verification which writes plaintext to a shared directory has to clean up after itself.
 
+**Voice interaction reworked, 20:05.** The chat page's microphone had required three taps since the
+day it was written — start, stop, send — and the state label sat in the header where a stopped
+recorder was indistinguishable from a running one. That is now one tap: the recorder watches its own
+input level, ends 1.1 s after speech stops, transcribes, and sends the transcript. A second tap still
+stops it early, and `AUTOSEND = false` in the block restores fill-then-review if that turns out to be
+the better default. The microphone moved from the header into the composer beside Send, because it
+belongs where the text goes.
+
+Checked rather than assumed: the served inline script parses (`new Function` in the browser tool,
+8220 characters), and `/stt` answers a MediaRecorder-shaped webm as well as a wav — a 4.4 s clip
+transcribed exactly — so if the browser flow still misbehaves the fault is in the page, not the
+recogniser. There is no JavaScript engine on the board and none on the Windows box, which is why the
+syntax check had to go through the browser: worth remembering for the next inline-script change.
+
 **Open.** The off-device copy waits on the annex board, per the owner's ruling on LUKS (decision
 above, PL-46). Until then the only archive copies are on the same NVMe as the data.
 

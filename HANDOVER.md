@@ -85,6 +85,10 @@ Judge answers against the health documents, not against plausibility. Spoiler ba
 
 ## Traps that cost time this session
 
+- **No JavaScript engine exists on the board or on the Windows box.** The chat page's script is inline
+  in `jeeves_web.py`, so a syntax error there breaks the microphone *and* the send button with no
+  server-side trace. Syntax-check the served page before handing it over: fetch `/`, wrap the inline
+  script in `new Function(...)` inside the browser tool, and read the result.
 - **A root oneshot has root's `HOME`.** The backup unit runs as root, so `~/.jeeves` resolved to
   `/root/.jeeves`: the first installed snapshot succeeded and the status file it wrote was invisible
   to the app, so the alert channel was dead while looking healthy. Anything the app must read needs
