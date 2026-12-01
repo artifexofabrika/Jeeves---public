@@ -74,7 +74,7 @@ server running alongside the first.
 | M2 | Boots cleanly on the target board | **MET** | `compileall` clean on all 31 modules; entry point serves **HTTP 200 on https://192.168.100.2:8443**; TLS guard exits 1 naming missing files; RSS measured 73.9 MB → 508 MB. Required one fix: an `IndentationError` at `jeeves_web.py:545` inherited from `98aeb4b` |
 | M3 | TLS trusted by phone and tablet | **DEFERRED** | Not needed while access is local to the board. mkcert cert already exists in `~/ssl` if it is ever wanted |
 | M4 | Auth, CSRF and interface binding | UNMET | Session auth, CSRF tokens on all POSTs, bind to the tunnel interface rather than `0.0.0.0` |
-| M5 | Backup that restores | **ACTIVE** | Installed and proven 2026-11-30 19:00, `jeeves-backup.service` with a 03:45 timer: snapshot quiesced the service inside one second, staged three artifacts, counted the lake at 130 records, wrote a 686 KB archive, and the verification decrypted it, checked the stream, and queried both collections. First defect found by the install: the status file went to `/root/.jeeves` because a root oneshot has root's `HOME`, so the alert channel was dead while the journal looked clean — fixed, with two `selftest` checks so it cannot return. `selftest` passes in 5.5 s and proves a damaged archive and a truncated one are both refused. Remaining: the off-device USB export, an escrow drill with the passphrase typed by hand, and the medium decision (PL-46) |
+| M5 | Backup that restores | **ACTIVE** | Installed and proven 2026-11-30 19:00, `jeeves-backup.service` with a 03:45 timer: snapshot quiesced the service inside one second, staged three artifacts, counted the lake at 130 records, wrote a 686 KB archive, and the verification decrypted it, checked the stream, and queried both collections. First defect found by the install: the status file went to `/root/.jeeves` because a root oneshot has root's `HOME`, so the alert channel was dead while the journal looked clean — fixed, with two `selftest` checks so it cannot return. `selftest` passes in 5.5 s and proves a damaged archive and a truncated one are both refused. **Escrow drill performed 19:31**: the passphrase in the owner's vault, typed at a prompt rather than read from the key file, decrypted `jeeves-20261130-190421.tar.gz.enc` and listed `state/.jeeves/`, `lake/index/` and `INDEX.json` — so the off-device copy is the key that opens the archives, not a note claiming to be. Remaining: the off-device rotation itself, which waits on the annex board (PL-46) |
 | M6 | PWA replaces Telegram | **DEFERRED** | Dropped for the first launch (2026-11-29). Telegram stays retired on privacy grounds; how remote access works is an open question, not a milestone |
 | M7 | One crypto execution path with real limits | UNMET | Choose paper-sim or broker+adapters, delete the others; enforce caps in the execution path; approval gate |
 | M8 | Shipping model tier | UNMET | 3B–4B within 8 GB; embedding model cached at module scope; summariser attached to a model server that actually runs |
@@ -278,6 +278,13 @@ minutes ago — 686 KB, 130 records, 2 archives kept", and the greeting stays si
 healthy, which is the intended behaviour rather than a missing check. The key was read off the board
 by hand and recorded by the owner; it is not in the repository, not in an archive, and it was not
 sent to the assistant, which had no need of it.
+
+At 19:31 the escrow drill was run rather than assumed: the passphrase from the vault, typed at a
+silent prompt so it never reached a command line or a history file, decrypted the same archive and
+listed `state/.jeeves/`, `lake/index/` and `INDEX.json`. The vault copy is therefore the key that
+opens the archives. The drill's own cleanup failed on the root-owned copy it had made in `/tmp`, and
+the plaintext tarball it produced was removed — a reminder that a verification which writes plaintext
+to a shared directory has to clean up after itself, which this one mostly does.
 
 **Open.** The off-device copy waits on the annex board, per the owner's ruling on LUKS (decision
 above, PL-46). Until then the only archive copies are on the same NVMe as the data.
