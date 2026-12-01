@@ -89,6 +89,11 @@ Judge answers against the health documents, not against plausibility. Spoiler ba
   in `jeeves_web.py`, so a syntax error there breaks the microphone *and* the send button with no
   server-side trace. Syntax-check the served page before handing it over: fetch `/`, wrap the inline
   script in `new Function(...)` inside the browser tool, and read the result.
+- **A new `Audio` object outside a user gesture is refused.** Piper played only the first reply because
+  every reply constructed a fresh element; browsers permit the one that rides a tap and refuse the rest
+  silently. Keep one element for the page's life, prime it inside a real gesture, and swap only
+  `src`. An `Audio` failure that is only logged in the console is indistinguishable from a mute
+  speaker.
 - **Never put a `\u` escape in the page's inline JavaScript.** Python reads the template string first,
   so `\uD83D\uDD0A` becomes a lone surrogate and `/` returns 500 with a UnicodeEncodeError, and a
   truncated `\u` in a *comment* is a SyntaxError that stops the service compiling. Use

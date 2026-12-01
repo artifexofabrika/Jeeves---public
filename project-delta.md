@@ -327,6 +327,15 @@ return 500 until it was moved to `String.fromCodePoint`; then the comment explai
 the same fault as a truncated escape. Both are in `HANDOVER.md` as traps, since the page's script
 lives inside a Python string and the failure mode is a 500 rather than a visible JavaScript error.
 
+**Spoken replies, 20:12.** Only the first reply was ever audible, and the cause was not the board: `/tts`
+answered four consecutive requests with 200 and a valid WAV each time, so Piper is fine. The page built
+a **new** `Audio` object for every reply, and a browser refuses to play a fresh element outside a user
+gesture — after the first, which rode the tap that started it, every later one was refused silently.
+Fixed by keeping one audio element for the life of the page, priming it inside a real gesture
+(`primeAudio()` on the microphone and on Send), swapping only its source, and saying something in the
+conversation when playback is refused instead of doing nothing. The served script was re-parsed under
+`new Function` after the change, which is now the routine check.
+
 **Open.** The off-device copy waits on the annex board, per the owner's ruling on LUKS (decision
 above, PL-46). Until then the only archive copies are on the same NVMe as the data.
 

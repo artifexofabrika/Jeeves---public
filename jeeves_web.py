@@ -489,7 +489,7 @@ spk.addEventListener("click", function () {
     // Stop whatever is speaking right now: the Audio element for Piper and
     // the browser engine as fallback. Cancelling only speechSynthesis left the
     // Piper audio playing, which is why muting appeared to do nothing.
-    if (player) { try { player.pause(); player.currentTime = 0; } catch (e) {} player = null; }
+    if (player) { try { player.pause(); player.currentTime = 0; } catch (e) {} }
     if (window.speechSynthesis) window.speechSynthesis.cancel();
   }
 });
@@ -504,18 +504,46 @@ function browserSay(text) {
   window.speechSynthesis.speak(u);
 }
 
-var player = null;
+// One audio element for the life of the page. A reply is spoken after an
+// await, by which time the tap that started it is long past, and a browser
+// treats a *new* element as un-permitted and refuses to play it — which is why
+// only the first reply ever spoke. Reusing one element, primed inside a real
+// gesture, is what keeps the second reply and the twentieth audible.
+var player = new Audio();
+player.preload = "auto";
+var audioPrimed = false;
+var voiceWarned = false;
+
+function primeAudio() {
+  if (audioPrimed) return;
+  audioPrimed = true;
+  try {
+    player.src = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAgD4AAAB9AAACABAAZGF0YQAAAAA=";
+    var p = player.play();
+    if (p && p.then) { p.then(function () { player.pause(); }).catch(function () {}); }
+  } catch (e) {}
+}
+
+function sayFallback(text) {
+  browserSay(text);
+  if (!voiceWarned) {
+    voiceWarned = true;
+    add("err", "This browser blocked the spoken reply. Tap Send or the microphone " +
+               "once, and the next reply will speak.");
+  }
+}
+
 function say(text) {
   if (!speakOn || !text) return;
   // Piper on the board first: real voice, no cloud. The browser engine is a
   // fallback only, for the case where the endpoint is unavailable.
   try {
-    if (player) { player.pause(); player = null; }
-    player = new Audio("/tts?text=" + encodeURIComponent(text.slice(0, 900)));
+    player.pause();
+    player.src = "/tts?text=" + encodeURIComponent(text.slice(0, 900));
     var p = player.play();
-    if (p && p.catch) p.catch(function () { browserSay(text); });
+    if (p && p.catch) { p.catch(function () { sayFallback(text); }); }
   } catch (e) {
-    browserSay(text);
+    sayFallback(text);
   }
 }
 
@@ -579,6 +607,7 @@ function watchSilence(stream) {
 }
 
 mic.addEventListener("click", function () {
+  primeAudio();
   if (recorder && recorder.state === "recording") {
     state.textContent = "transcribing...";
     recorder.stop();
@@ -642,11 +671,12 @@ fetch("/history?limit=100").then(function (r) { return r.json(); }).then(functio
 
 document.getElementById("f").addEventListener("submit", function (e) {
   e.preventDefault();
+  primeAudio();
   var text = q.value.trim();
   if (!text) return;
   q.value = "";
   add("user", text);
-  if (player) { try { player.pause(); player.currentTime = 0; } catch (e) {} player = null; }
+  if (player) { try { player.pause(); player.currentTime = 0; } catch (e) {} }
   if (window.speechSynthesis) window.speechSynthesis.cancel();
   send.disabled = true;
   state.textContent = "thinking...";
