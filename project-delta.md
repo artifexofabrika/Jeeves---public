@@ -209,6 +209,14 @@ bootstrap password), `~/.jeeves/voices/` (61 MB of Piper model, 1.8 GB across th
 re-downloadable), and the repository (git is its own copy; `VERSIONS.txt` in each archive records
 the commit). A missing artifact is a WARN and a non-zero exit, never a silent omission.
 
+**2026-11-30 — LUKS retained as the target medium; the test waits for the annex board.** The owner's
+ruling, after the argument was made once and answered: LUKS on two rotation drives is the intended
+medium, it has never been exercised on this hardware, and it will be proved on the annex board when
+that arrives. Until then it is theoretical and parked (PL-46) rather than abandoned. The per-archive
+AES-256 that Arkiv, Koorsus and the appliance already run is the working mechanism and Jeeves follows
+it, with the key at `/etc/jeeves-backup.key`, mode 600, root, outside the repository and inside no
+archive. No further design work on the medium until there is hardware to try it on.
+
 ## Session log
 
 ### 2026-11-30 — Session 5: a backup that can be proved
@@ -263,6 +271,16 @@ run whose result cannot be recorded exits non-zero instead of succeeding. `selft
 checks — that the status file exists, and that the derived path is the manifest's — so the defect
 cannot return unnoticed. The failure is in `HANDOVER.md` as a trap, because it is the general shape
 of every root oneshot on this board, not a backup peculiarity.
+
+The rerun at 19:04 wrote the status where it belongs: `/home/jeeves/.jeeves/backup-status.json`,
+600, owned jeeves, so root writes and the app reads. The Settings page now reports "Last snapshot 2
+minutes ago — 686 KB, 130 records, 2 archives kept", and the greeting stays silent while the run is
+healthy, which is the intended behaviour rather than a missing check. The key was read off the board
+by hand and recorded by the owner; it is not in the repository, not in an archive, and it was not
+sent to the assistant, which had no need of it.
+
+**Open.** The off-device copy waits on the annex board, per the owner's ruling on LUKS (decision
+above, PL-46). Until then the only archive copies are on the same NVMe as the data.
 
 ### 2026-11-30 — Session 4: from dormant to usable
 

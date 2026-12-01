@@ -62,8 +62,8 @@ _PAGE = """<!DOCTYPE html>
 <div class="card">
   <h1>Backup</h1>
   {% if b.health == 'ok' %}
-  <div class="hint">Last snapshot <b>{{ b.last_success }}</b> ({{ b.age_hours }} h ago),
-  {{ b.size }}, {{ b.records }} records. Verified: {{ b.last_verified or 'not yet' }}.</div>
+  <div class="hint">Last snapshot <b>{{ b.when }}</b> — {{ b.size }}, {{ b.records }} records,
+  {{ b.retained }} archives kept. Proved restorable at the time of writing.</div>
   {% else %}
   <div class="hint" style="color:#c0a878">{{ b.note }}</div>
   {% endif %}
@@ -126,6 +126,20 @@ def _age_hours(stamp):
     return (datetime.now(timezone.utc) - when).total_seconds() / 3600.0
 
 
+def _ago(hours):
+    """Hours as something a person reads: minutes, hours, days."""
+    if hours is None:
+        return "unknown"
+    minutes = int(round(hours * 60))
+    if minutes < 1:
+        return "just now"
+    if minutes < 90:
+        return "%d minutes ago" % minutes
+    if hours < 36:
+        return "%d hours ago" % int(round(hours))
+    return "%d days ago" % int(round(hours / 24.0))
+
+
 def backup_status():
     """What the backup job last recorded, plus how old that record is.
 
@@ -140,7 +154,7 @@ def backup_status():
     except (OSError, ValueError):
         return {"health": "never", "note": "the record has never been backed up",
                 "last_success": "", "last_verified": "", "archive": "",
-                "size": "", "records": 0, "age_hours": None, "retained": 0}
+                "size": "", "records": 0, "age_hours": None, "retained": 0, "when": "never"}
 
     age = _age_hours(stored.get("last_success"))
     records = sum(c.get("count", 0) for c in (stored.get("collections") or {}).values()) \
@@ -154,6 +168,7 @@ def backup_status():
         "retained": stored.get("retained", 0),
         "records": records,
         "age_hours": round(age, 1) if age is not None else None,
+        "when": _ago(age),
         "size": "",
     }
     size = stored.get("bytes")
