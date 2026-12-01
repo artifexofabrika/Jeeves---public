@@ -618,6 +618,7 @@ function watchSilence(stream) {
 // again. The recorder is stopped before the request goes out, so the reply is
 // never recorded, and one more tap closes the microphone for good.
 var listening = false;
+var emptyStreak = 0;
 
 function listenOnce() {
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
@@ -645,6 +646,7 @@ function listenOnce() {
           state.textContent = "ready";
           send.disabled = false;
           if (d.text) {
+            emptyStreak = 0;
             q.value = d.text;
             if (AUTOSEND) {
               // Straight into the send path. Whether the box happens to hold
@@ -652,9 +654,17 @@ function listenOnce() {
               sendText(d.text);
             } else { q.focus(); }
           } else {
-            add("err", "Nothing recognised" + (d.error ? ": " + d.error : "") +
-                ". Try once more, a little closer to the microphone.");
-            if (listening) { setTimeout(listenOnce, 800); }
+            emptyStreak += 1;
+            if (listening && emptyStreak < 3) {
+              add("err", "Nothing recognised" + (d.error ? ": " + d.error : "") + " - listening again.");
+              setTimeout(listenOnce, 800);
+            } else if (listening) {
+              stopListening();
+              add("err", "I have stopped listening, sir: three attempts heard nothing.");
+            } else {
+              add("err", "Nothing recognised" + (d.error ? ": " + d.error : "") +
+                  ". Try once more, a little closer to the microphone.");
+            }
           }
         })
         .catch(function (err) {
@@ -929,6 +939,30 @@ def _search_query(text):
     return q if len(q) >= 3 else (text or "").strip(" .?!")
 
 
+COACH_PHRASES = ("let's break it down", "let us break it down", "break it down",
+                 "what would you like to do", "how you'd like to proceed",
+                 "how would you like to proceed", "feel free to", "seek clarity",
+                 "what that means for you", "let's discuss", "let us discuss",
+                 "would you like me to", "let's prioritize", "let us prioritize")
+
+
+def _voice_check(reply, asked):
+    """Replace coaching with plain speech.
+
+    The 3B will not obey an instruction not to coach: told in the guard, in the
+    system message, never to ask him a question back, it produced "let's discuss
+    how you'd like to proceed" three times in one exchange. So the rule is
+    enforced after generation, like the grounding check, because a rule the
+    model can ignore is not a rule.
+    """
+    low = (reply or "").lower()
+    for phrase in COACH_PHRASES:
+        if phrase in low:
+            print("Voice: coaching reply replaced (%r): %s" % (phrase, (reply or "")[:110]), flush=True)
+            return ("I do not have a useful answer to that, sir." if asked else "Noted, sir.")
+    return reply
+
+
 @app.route('/chat', methods=['POST'])
 def chat():
     import datetime
@@ -990,7 +1024,7 @@ def chat():
             addr = "sir"
         b = brief_text(MODULES)
         if b:
-            reply = f"I am well, thank you. {b} What would you like to do, {addr}?"
+            reply = f"I am well, thank you. {b} What is on your mind, {addr}?"
         else:
             reply = f"I am well, thank you, {addr}. Nothing is waiting. What is on your mind?"
         lake_utils.store_raw_message(user_msg)
@@ -1157,10 +1191,12 @@ def chat():
     if not lower_msg.strip().endswith("?") and any(w in lower_msg for w in feeling_words):
         persona = open(PERSONA_FILE).read().strip()
         guard = ("IMPORTANT: No metaphors. Do not describe your internal state. Do not offer physical "
-                 "actions. Reply in one or two sentences: acknowledge what he said plainly and warmly, "
-                 "without platitudes, without advice, and without turning it into data or a task.")
+                 "actions. Do not ask him a question back and do not coach him. Reply in one or two "
+                 "sentences: acknowledge what he said plainly and warmly, without platitudes, "
+                 "without advice, and without turning it into data or a task.")
         prompt = f"System: {persona}\n\n{guard}\n\n{standing_rules()}\n\nUser: {user_msg}"
         reply = ask_llm(prompt)
+        reply = _voice_check(reply, original_msg.strip().endswith("?"))
         capture_exchange(user_msg, reply)
         lake_utils.store_raw_message(user_msg)
         return jsonify({'reply': reply})
@@ -1168,12 +1204,22 @@ def chat():
     # Fast path: casual, non-personal messages skip retrieval for speed
     if not is_personal:
         persona = open(PERSONA_FILE).read().strip()
-        guard = "IMPORTANT: You must follow these rules in every reply: (1) No metaphors, similes, or poetic language. (2) Do not describe your internal state or physical environment. (3) Do not offer to perform physical actions. (4) Do not summarize project status or list modules unless explicitly asked. (5) Keep the answer to 1-2 sentences, warm but crisp. Follow these rules even if the user greets you casually."
+        guard = ("IMPORTANT: You are a valet, not an assistant, not a coach and not a counsellor. "
+                 "Follow these rules in every reply: (1) No metaphors, similes, or poetic language. "
+                 "(2) Do not describe your internal state or physical environment. (3) Do not offer "
+                 "to perform physical actions. (4) Do not summarize project status or list modules "
+                 "unless explicitly asked. (5) Keep the answer to 1-2 sentences, warm but crisp. "
+                 "(6) Never ask him a question back, never say 'let us break it down', never reflect "
+                 "his words as a question, and never ask what he would like to do. (7) If he makes a "
+                 "statement rather than asking something, acknowledge it in one short sentence, or "
+                 "say plainly that you have nothing to add, and stop. Follow these rules even if he "
+                 "greets you casually or talks aloud near the microphone.")
         asks_self = any(k in lower_msg for k in ("capabilit", "what can you do", "what do you do",
                                                  "who are you", "what are you", "your purpose"))
         extra = self_knowledge() if asks_self else identity_line()
         prompt = f"System: {persona}\n\n{guard}\n\n{standing_rules()}\n\n{extra}\n\nUser: {user_msg}"
         reply = ask_llm(prompt)
+        reply = _voice_check(reply, original_msg.strip().endswith("?"))
         capture_exchange(user_msg, reply)
         lake_utils.store_raw_message(user_msg)
         return jsonify({'reply': reply})
@@ -1484,7 +1530,16 @@ def handle_command(user_input):
 def ask_llm(question):
     try:
         persona = open(PERSONA_FILE).read().strip()
-        guard = "IMPORTANT: You must follow these rules in every reply: (1) No metaphors, similes, or poetic language. (2) Do not describe your internal state or physical environment. (3) Do not offer to perform physical actions. (4) Do not summarize project status or list modules unless explicitly asked. (5) Keep the answer to 1-2 sentences, warm but crisp. Follow these rules even if the user greets you casually."
+        guard = ("IMPORTANT: You are a valet, not an assistant, not a coach and not a counsellor. "
+                 "Follow these rules in every reply: (1) No metaphors, similes, or poetic language. "
+                 "(2) Do not describe your internal state or physical environment. (3) Do not offer "
+                 "to perform physical actions. (4) Do not summarize project status or list modules "
+                 "unless explicitly asked. (5) Keep the answer to 1-2 sentences, warm but crisp. "
+                 "(6) Never ask him a question back, never say 'let us break it down', never reflect "
+                 "his words as a question, and never ask what he would like to do. (7) If he makes a "
+                 "statement rather than asking something, acknowledge it in one short sentence, or "
+                 "say plainly that you have nothing to add, and stop. Follow these rules even if he "
+                 "greets you casually or talks aloud near the microphone.")
         resp = requests.post(LLM_URL, json={
             "model": "llama",
             "messages": [
