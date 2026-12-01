@@ -292,7 +292,8 @@ recorder was indistinguishable from a running one. That is now one tap: the reco
 input level, ends 1.1 s after speech stops, transcribes, and sends the transcript. A second tap still
 stops it early, and `AUTOSEND = false` in the block restores fill-then-review if that turns out to be
 the better default. The microphone moved from the header into the composer beside Send, because it
-belongs where the text goes.
+belongs where the text goes. Confirmed by the owner at 20:15 as "almost identical to the original way
+it was working", which also settles the auto-send question in favour of sending: `AUTOSEND` stays true.
 
 Checked rather than assumed: the served inline script parses (`new Function` in the browser tool,
 8220 characters), and `/stt` answers a MediaRecorder-shaped webm as well as a wav — a 4.4 s clip
