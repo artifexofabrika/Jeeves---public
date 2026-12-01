@@ -423,8 +423,8 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 </div></div>
 <form id="f">
   <div class="row">
-    <button type="button" id="mic" title="Speak to Jeeves">&#127908;</button>
     <input type="text" id="q" autocomplete="off" autofocus placeholder="Speak to Jeeves...">
+    <button type="button" id="mic" title="Speak to Jeeves">&#127908;</button>
     <button type="submit" id="send">Send</button>
   </div>
 </form>
@@ -564,7 +564,7 @@ var recorder = null;
 var chunks = [];
 var watcher = null;
 var AUTOSEND = true;      // one tap: you speak, you pause, it stops and sends
-var SILENCE_MS = 1100;    // a pause this long ends the recording
+var SILENCE_MS = 3000;    // a pause this long ends the recording; 1100 was cutting him off mid-thought
 var SPEECH_RMS = 0.012;   // above this is voice, below is room
 
 function stopWatcher() {
@@ -608,6 +608,10 @@ function watchSilence(stream) {
 
 mic.addEventListener("click", function () {
   primeAudio();
+  // Tapping a button beside the box takes focus away and drops the keyboard.
+  // Take it back inside the same gesture so he does not have to tap the box
+  // again before speaking.
+  try { q.focus(); } catch (e) {}
   if (recorder && recorder.state === "recording") {
     state.textContent = "transcribing...";
     recorder.stop();
@@ -638,9 +642,9 @@ mic.addEventListener("click", function () {
           if (d.text) {
             q.value = d.text;
             if (AUTOSEND) {
-              var form = document.getElementById("f");
-              if (form.requestSubmit) { form.requestSubmit(); }
-              else { form.dispatchEvent(new Event("submit", { cancelable: true })); }
+              // Straight into the send path. Whether the box happens to hold
+              // focus is not something a transcript should depend on.
+              sendText(d.text);
             } else { q.focus(); }
           } else {
             add("err", "Nothing recognised" + (d.error ? ": " + d.error : "") +
@@ -669,14 +673,13 @@ fetch("/history?limit=100").then(function (r) { return r.json(); }).then(functio
   list.forEach(function (m) { add(m.r === "user" ? "user" : "jeeves", m.x); });
 }).catch(function () {});
 
-document.getElementById("f").addEventListener("submit", function (e) {
-  e.preventDefault();
-  primeAudio();
-  var text = q.value.trim();
+function sendText(raw) {
+  var text = (raw || "").trim();
   if (!text) return;
+  primeAudio();
   q.value = "";
   add("user", text);
-  if (player) { try { player.pause(); player.currentTime = 0; } catch (e) {} }
+  try { player.pause(); player.currentTime = 0; } catch (e) {}
   if (window.speechSynthesis) window.speechSynthesis.cancel();
   send.disabled = true;
   state.textContent = "thinking...";
@@ -700,6 +703,11 @@ document.getElementById("f").addEventListener("submit", function (e) {
       q.focus();
       log.scrollTop = log.scrollHeight;
     });
+}
+
+document.getElementById("f").addEventListener("submit", function (e) {
+  e.preventDefault();
+  sendText(q.value);
 });
 </script>
 </main>

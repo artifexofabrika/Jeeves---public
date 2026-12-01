@@ -336,6 +336,13 @@ Fixed by keeping one audio element for the life of the page, priming it inside a
 conversation when playback is refused instead of doing nothing. The served script was re-parsed under
 `new Function` after the change, which is now the routine check.
 
+**Voice loop tuned again, 20:30.** Three complaints, one cause each. The 1.1 s pause cut him off
+mid-thought, so it is 3 s and the timer only arms after real speech. The microphone moved beside Send
+on the right, where his thumb is. And the transcript no longer travels through the form at all: it goes
+into a `sendText(text)` function, so whether the box holds focus has stopped being a precondition for
+anything. The mic tap also returns focus to the box inside the same gesture, so the keyboard should stay
+up instead of needing a second tap. Served script re-parsed after the change; one restart for the batch.
+
 **Open.** The off-device copy waits on the annex board, per the owner's ruling on LUKS (decision
 above, PL-46). Until then the only archive copies are on the same NVMe as the data.
 
