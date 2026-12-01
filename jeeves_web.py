@@ -511,6 +511,12 @@ function browserSay(text) {
 // gesture, is what keeps the second reply and the twentieth audible.
 var player = new Audio();
 player.preload = "auto";
+// When the reply finishes speaking, open the microphone again: that is the
+// whole of the conversational loop. It is also why the recorder is stopped
+// before the request is sent — he must not be recorded answering himself.
+player.addEventListener("ended", function () {
+  if (listening) { setTimeout(listenOnce, 250); }
+});
 var audioPrimed = false;
 var voiceWarned = false;
 
@@ -526,6 +532,7 @@ function primeAudio() {
 
 function sayFallback(text) {
   browserSay(text);
+  if (listening) { setTimeout(listenOnce, 900); }
   if (!voiceWarned) {
     voiceWarned = true;
     add("err", "This browser blocked the spoken reply. Tap Send or the microphone " +
@@ -606,21 +613,19 @@ function watchSilence(stream) {
   };
 }
 
-mic.addEventListener("click", function () {
-  primeAudio();
-  // Tapping a button beside the box takes focus away and drops the keyboard.
-  // Take it back inside the same gesture so he does not have to tap the box
-  // again before speaking.
-  try { q.focus(); } catch (e) {}
-  if (recorder && recorder.state === "recording") {
-    state.textContent = "transcribing...";
-    recorder.stop();
-    return;
-  }
+// Conversation mode. One tap opens the microphone; it then cycles on its own:
+// listen, end after three seconds of quiet, transcribe, send, speak, listen
+// again. The recorder is stopped before the request goes out, so the reply is
+// never recorded, and one more tap closes the microphone for good.
+var listening = false;
+
+function listenOnce() {
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
     add("err", "This browser will not offer a microphone on an untrusted certificate.");
+    listening = false;
     return;
   }
+  if (recorder && recorder.state === "recording") return;
   navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
     chunks = [];
     recorder = new MediaRecorder(stream);
@@ -649,12 +654,14 @@ mic.addEventListener("click", function () {
           } else {
             add("err", "Nothing recognised" + (d.error ? ": " + d.error : "") +
                 ". Try once more, a little closer to the microphone.");
+            if (listening) { setTimeout(listenOnce, 800); }
           }
         })
         .catch(function (err) {
           state.textContent = "ready";
           send.disabled = false;
           add("err", "Transcription failed: " + err);
+          if (listening) { setTimeout(listenOnce, 1200); }
         });
     };
     recorder.start();
@@ -662,8 +669,28 @@ mic.addEventListener("click", function () {
     state.textContent = "listening...";
     watchSilence(stream);
   }).catch(function (err) {
+    listening = false;
+    mic.className = "";
     add("err", "Microphone unavailable: " + err.message);
   });
+}
+
+function stopListening() {
+  listening = false;
+  mic.className = "";
+  state.textContent = "ready";
+  if (recorder && recorder.state === "recording") { try { recorder.stop(); } catch (e) {} }
+}
+
+mic.addEventListener("click", function () {
+  primeAudio();
+  // Tapping a button beside the box takes focus away and drops the keyboard.
+  // Take it back inside the same gesture so he does not have to tap the box
+  // again before speaking.
+  try { q.focus(); } catch (e) {}
+  if (listening) { stopListening(); return; }
+  listening = true;
+  listenOnce();
 });
 
 // Restore the conversation from the board, so a reload is not amnesia.
@@ -702,6 +729,8 @@ function sendText(raw) {
       state.textContent = "ready";
       q.focus();
       log.scrollTop = log.scrollHeight;
+      // Speaking off: nothing will fire "ended", so reopen the microphone here.
+      if (listening && !speakOn) { setTimeout(listenOnce, 700); }
     });
 }
 
@@ -1097,8 +1126,25 @@ def chat():
         lake_utils.store_raw_message(user_msg)
         return jsonify({'reply': reply})
 
-    # Fast path: casual, non‑personal messages skip retrieval for speed
-    if not any(kw in lower_msg for kw in PERSONAL_KEYWORDS):
+    # Live facts about the world are not in his records and are not in the model,
+    # which does not know today's gold price and must not pretend to. On
+    # 2026-11-30 it answered "$1,850" to exactly that question. A valet that
+    # invents a number is the one failure this appliance exists to prevent, so
+    # this refuses deterministically rather than asking the model nicely.
+    is_personal = any(kw in lower_msg for kw in PERSONAL_KEYWORDS)
+    LIVE_FACT_WORDS = ("price", "cost", "exchange rate", "how much is", "how much are",
+                       "worth", "weather", "forecast", "news", "headline", "score",
+                       "who won", "stock price", "share price", "quote", "market price",
+                       "spot price")
+    if not is_personal and any(w in lower_msg for w in LIVE_FACT_WORDS):
+        return jsonify({'reply': (
+            "I do not know that, sir, and I will not guess at it: a live figure is not in your "
+            "records and it is not in me. Ask me to search and I will look it up, and the "
+            "answer will be marked as coming from outside the house."
+        )})
+
+    # Fast path: casual, non-personal messages skip retrieval for speed
+    if not is_personal:
         persona = open(PERSONA_FILE).read().strip()
         guard = "IMPORTANT: You must follow these rules in every reply: (1) No metaphors, similes, or poetic language. (2) Do not describe your internal state or physical environment. (3) Do not offer to perform physical actions. (4) Do not summarize project status or list modules unless explicitly asked. (5) Keep the answer to 1-2 sentences, warm but crisp. Follow these rules even if the user greets you casually."
         asks_self = any(k in lower_msg for k in ("capabilit", "what can you do", "what do you do",

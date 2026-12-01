@@ -343,6 +343,21 @@ into a `sendText(text)` function, so whether the box holds focus has stopped bei
 anything. The mic tap also returns focus to the box inside the same gesture, so the keyboard should stay
 up instead of needing a second tap. Served script re-parsed after the change; one restart for the batch.
 
+**Invented answers stopped at the door, and conversation mode on, 20:50.** Asked for the spot price of
+gold, the appliance said "$1,850". That was the precise gap PHILOSOPHY section 5 records: any message
+without a personal keyword goes to the fast path and is answered from the model's weights. A live
+figure is now refused deterministically before that path — price, cost, exchange rate, weather, news,
+score, quote, market price — with an offer to search instead, because the number is in neither his
+records nor the model. Verified: the question returns the refusal, and the protein question and a
+casual greeting still answer as before. It is a net, not a proof: a world fact asked in words outside
+that list will still reach the weights, and that is the remaining I2 distance.
+
+Conversation mode: one tap opens the microphone, and it then cycles by itself — listen, end after three
+seconds of quiet, transcribe, send, speak, listen again. The recorder is stopped before the request
+goes out, so his own reply is never recorded, and the microphone reopens on the audio element's
+`ended` event, which is what makes the loop conversational rather than three taps per turn. One more
+tap closes it for good.
+
 **Open.** The off-device copy waits on the annex board, per the owner's ruling on LUKS (decision
 above, PL-46). Until then the only archive copies are on the same NVMe as the data.
 
