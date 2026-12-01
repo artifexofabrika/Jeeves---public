@@ -57,6 +57,22 @@ runbook; the load-bearing points are here.
 - A run by hand needs the venv: `sudo /home/jeeves/jeeves-env/bin/python3 backup/jeeves_backup.py verify`.
 
 
+## Working on a live appliance
+
+The owner uses this thing daily and notices every change in behaviour, so the cost of touching
+working code is his, not yours. Three rules, learned the expensive way in session 5:
+
+1. **Change only what he reported.** Not the neighbouring function, not the front end because you are
+   already in the file. The chat page, the microphone and the speaker were all working; three edits
+   to that page in one evening broke it twice and spent his patience.
+2. **Say what you are about to touch, and what it can reach, before you touch it.** File, function,
+   and which of the three paths he actually uses could be affected: typing, speaking, hearing.
+3. **One restart per batch, and check all three paths after it.** Every restart costs him a
+   twelve-second first answer and reloads both models, so a restart per small edit is a tax on him.
+
+After any change to the page, reload it and exercise the microphone and the spoken reply, not just
+the HTML. A valid script that is not permitted to play is still a broken appliance.
+
 ## The workflow that works
 
 Git only pushes **from the Jetson**. Windows is for editing.
