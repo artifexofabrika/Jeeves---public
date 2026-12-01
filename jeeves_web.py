@@ -1416,9 +1416,10 @@ if __name__ == "__main__":
             sys.exit(1)
         ssl_context = (TLS_CERT, TLS_KEY)
     exposed = WEB_HOST not in ("127.0.0.1", "localhost", "::1")
-    if exposed and not PASSWORD:
-        print("Refusing to start: bound to " + WEB_HOST + " with no JEEVES_PASSWORD set.", file=sys.stderr)
-        print("Set JEEVES_PASSWORD in ~/.env, or bind to 127.0.0.1 for local-only use.", file=sys.stderr)
+    if exposed and not (PASSWORD or jeeves_auth.has_password()):
+        print("Refusing to start: bound to " + WEB_HOST + " with no password verifier", file=sys.stderr)
+        print("and no JEEVES_PASSWORD set. Set a password in Settings, set JEEVES_PASSWORD", file=sys.stderr)
+        print("in ~/.env for the first run, or bind to 127.0.0.1 for local-only use.", file=sys.stderr)
         sys.exit(1)
     scheme = "https" if ssl_context else "http"
     print(f"Jeeves web interface starting on {scheme}://{WEB_HOST}:{WEB_PORT}")

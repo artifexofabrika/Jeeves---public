@@ -14,7 +14,7 @@ Read `PHILOSOPHY.md` first (what it is and what it must never do), then `project
 | Service | `jeeves-web.service` — `User=jeeves`, venv interpreter, `EnvironmentFile=-~/.env` |
 | Port | **8443**, TLS with mkcert certs in `~/ssl/` |
 | LLM | Qwen2.5-3B-Instruct Q4_K_M on `:8080`, ctx 2048, managed by `koorsus-llm.service` |
-| Secrets | `~/.env` (host, password) and `~/.jeeves/` — never in the repo |
+| Secrets | `~/.jeeves/` — never in the repo. `~/.env` holds only the bind host and the web-search flag; the password exists solely as a scrypt verifier |
 | Backup | `backup/` in the repo; archives in `/mnt/jeeves-backup`; key `/etc/jeeves-backup.key` |
 
 **Exact filenames, and keep the case.** Uppercase: `PHILOSOPHY.md`, `ARCHITECTURE.md`,

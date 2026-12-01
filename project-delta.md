@@ -289,6 +289,26 @@ verification which writes plaintext to a shared directory has to clean up after 
 **Open.** The off-device copy waits on the annex board, per the owner's ruling on LUKS (decision
 above, PL-46). Until then the only archive copies are on the same NVMe as the data.
 
+**Closed out the same evening.** Three things finished while the appliance was still quiet.
+
+Retention had never run anywhere it could be seen doing nothing. `selftest` now takes three extra
+snapshots with `KEEP=2` and asserts two archives, two checksums, no orphaned `.sha256`; the prune
+fired twice and the run passes in 9.5 s.
+
+PL-32 was wrong, and the wrongness was load-bearing. It said `JEEVES_PASSWORD` could be removed from
+`~/.env` once `auth.json` existed. It could not: the start guard at `jeeves_web.py:1419` tested the
+environment value, not the verifier, so cutting the line would have left the appliance refusing to
+boot with no way in from the network. The guard now accepts `jeeves_auth.has_password()` or the
+environment value — the same protection for a fresh install, and no plaintext credential needed once
+a verifier exists. The line is gone, `~/.env` is 48 bytes of host and search flag, and login was
+re-proved with the same password afterwards, including the wrong-password refusal.
+
+The Windows working copy was brought back into line rather than left as a museum piece: it now
+fetches and compares against `origin/main` instead of a commit from November, so `git diff` shows
+what actually differs from the deployed board. That surfaced a missing `.gitattributes` on that
+copy, restored from the repository. The four deleted modules are gone from Windows too, so no future
+scp list can resurrect them.
+
 ### 2026-11-30 — Session 4: from dormant to usable
 
 Started from a repo whose entry point could not even parse. Ended with a working appliance.

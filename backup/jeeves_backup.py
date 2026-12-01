@@ -595,8 +595,9 @@ def _synthetic_lake(path):
 
 def cmd_selftest(args):
     """Prove the cycle, and prove the guards bite, without touching live data."""
-    global BACKUP_DIR, KEY_FILE, MANIFEST, LOG, QUIESCE
-    saved = (BACKUP_DIR, KEY_FILE, MANIFEST, LOG, QUIESCE, os.environ.get("JEEVES_BACKUP_STATUS"))
+    global BACKUP_DIR, KEY_FILE, MANIFEST, LOG, QUIESCE, KEEP
+    saved = (BACKUP_DIR, KEY_FILE, MANIFEST, LOG, QUIESCE, KEEP,
+             os.environ.get("JEEVES_BACKUP_STATUS"))
     workspace = tempfile.mkdtemp(prefix="jeeves-backup-selftest-")
     try:
         BACKUP_DIR = os.path.join(workspace, "archives")
@@ -693,17 +694,38 @@ def cmd_selftest(args):
             raise BackupError("restore into an empty directory failed")
         check_lake(os.path.join(restore_to, "lake", "index"), lake_counts(lake)["collections"])
         print("PASS  restored lake opens and matches the source", flush=True)
+
+        # Retention last, because it deletes archives: three more runs with
+        # KEEP=2 must leave two archives and exactly two checksums. Pruning has
+        # never run anywhere it could be seen doing nothing, or too much.
+        KEEP = 2
+        for _ in range(3):
+            time.sleep(1)
+            step("snapshot for retention", cmd_snapshot(argparse.Namespace()))
+        archives_left = sorted(n for n in os.listdir(BACKUP_DIR) if n.endswith(".tar.gz.enc"))
+        sums_left = sorted(n for n in os.listdir(BACKUP_DIR) if n.endswith(".sha256"))
+        if len(archives_left) != KEEP:
+            raise BackupError("retention kept %d archives with KEEP=%d: %s"
+                              % (len(archives_left), KEEP, archives_left))
+        if len(sums_left) != KEEP:
+            raise BackupError("retention left %d checksums for %d archives"
+                              % (len(sums_left), len(archives_left)))
+        orphan = [n for n in sums_left if n[:-len(".sha256")] not in archives_left]
+        if orphan:
+            raise BackupError("checksums orphaned by pruning: %s" % orphan)
+        print("PASS  retention prunes to KEEP, checksums with it, no orphans", flush=True)
+
         print("SELFTEST OK", flush=True)
         return 0
     except (BackupError, OSError) as exc:
         print("SELFTEST FAIL  %s" % exc, flush=True)
         return 1
     finally:
-        BACKUP_DIR, KEY_FILE, MANIFEST, LOG, QUIESCE = saved[:5]
-        if saved[5] is None:
+        BACKUP_DIR, KEY_FILE, MANIFEST, LOG, QUIESCE, KEEP = saved[:6]
+        if saved[6] is None:
             os.environ.pop("JEEVES_BACKUP_STATUS", None)
         else:
-            os.environ["JEEVES_BACKUP_STATUS"] = saved[5]
+            os.environ["JEEVES_BACKUP_STATUS"] = saved[6]
         shutil.rmtree(workspace, ignore_errors=True)
 
 
