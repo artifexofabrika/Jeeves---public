@@ -65,6 +65,17 @@ real caps and a human approval step, an install that works from a clean JetPack 
 Launch is not: 14B, fine-tuned persona layers, multi-user, any cloud dependency, or a second model
 server running alongside the first.
 
+**The 3B is the ceiling, by decision.** The owner's ruling, 2026-11-30: the 3B cannot be completely
+tuned into the valet that is wanted, and the remaining distance is not to be closed by adding more
+guard text, more keyword routing or more prompt scaffolding — that is how the persona became
+restrictive in the first place, and every rule added costs prompt tokens and therefore seconds.
+What is achievable on 3B has been done: records grounded and refused when unsupported, live facts
+refused or searched, voice in and out local, a backup that restores. The rest waits for a 7B or 14B
+on the NX 16 GB or an AGX — a commercial decision (M10), not a task. Measured for the change: a 7B
+Q4 needs about 6 GB against 2.4 GB free on this board today, so it is not a tuning change but a
+different machine; generation would also fall from 17 tokens a second to about 9.
+
+
 ## Milestones
 
 | ID | Milestone | Status | Evidence / next action |
@@ -371,6 +382,17 @@ Measured after the change: transcription 3.9 s warm for 4.4 s of audio, 6.8 s co
 load; search 1.2 s; record answer 5.8-6.7 s; casual 0.18 s. The transcription model is now selectable
 (`JEEVES_STT_MODEL`, default `small.en`) so `base.en` can be tried without a code change. Silence
 window is 2.5 s.
+
+**Scaled down, on his instruction, 21:25.** The capability block is out of the record path — it stays
+where a capability question actually lands, and nowhere else. A health question's prompt fell from
+1488 to 1253 tokens and the answer from 5.8-6.7 s to 4.75 s, measured three times. That is the trim
+that was on offer, and it is now the rule: reduce scaffolding where it is safe rather than add a guard
+to compensate for the model. The rest of the distance is the model tier (PL-47).
+
+One number left unexplained and not guessed at: the first record question after a restart still costs
+about 16 s, even though the embedding warm-up completes at 12.5 s and only retrieval is warmed. The
+record path evidently loads something else on first use. It is worth pinning, but not by restarting
+the service while he is using it.
 
 **Open.** The off-device copy waits on the annex board, per the owner's ruling on LUKS (decision
 above, PL-46). Until then the only archive copies are on the same NVMe as the data.

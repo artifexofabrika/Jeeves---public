@@ -1243,7 +1243,7 @@ def chat():
 
     if all_context:
         user_msg = (
-            f"{standing_rules()}\n\n{self_knowledge()}\n\n"
+            f"{standing_rules()}\n\n"
             "Using ONLY the records below, answer the question. If a figure, date, dose or unit "
             "appears in them, quote it exactly and do not round it. Never reply that you have no "
             "record when records are shown below. Where two records disagree, prefer the one whose "
@@ -1255,7 +1255,7 @@ def chat():
             f"{all_context}\n\nUser question: {user_msg}"
         )
     else:
-        user_msg = f"{standing_rules()}\n\n{self_knowledge()}\n\nYou hold no records relevant to this question. Answer in one or two sentences: say plainly that you have nothing recorded on it yet, and if it is the kind of thing you do keep, mention how he can add it. Do not invent content and do not claim you lack the capability.\n\nUser question: {user_msg}"
+        user_msg = f"{standing_rules()}\n\nYou hold no records relevant to this question. Answer in one or two sentences: say plainly that you have nothing recorded on it yet, and if it is the kind of thing you do keep, mention how he can add it. Do not invent content and do not claim you lack the capability.\n\nUser question: {user_msg}"
 
     reply = ask_llm(user_msg)
 
