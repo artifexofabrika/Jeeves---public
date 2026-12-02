@@ -228,9 +228,25 @@ AES-256 that Arkiv, Koorsus and the appliance already run is the working mechani
 it, with the key at `/etc/jeeves-backup.key`, mode 600, root, outside the repository and inside no
 archive. No further design work on the medium until there is hardware to try it on.
 
+**2026-11-30 — Wearable scope: Pixel Watch and Apple Watch, entered by voice, not byAPI.** The two
+devices that matter, and no others. Neither can be pulled directly by this board: Apple Health has no
+cloud API (it exports a zip, or a phone shortcut does the work), and Health Connect lives on the Android
+device. Since the owner's preferred form is to say what the watch or Strava reported — "my Strava says I
+ran five kilometres in 32 minutes" — the work is conversational activity logging: distance, duration,
+activity and the day, parsed from ordinary speech. Strava download stays available as an import option.
+This removes an OAuth integration, a refresh-token store and a rate limiter from the roadmap.
+
+**2026-11-30 — The phone surface is a PWA, and the VPN comes after it.** Both an Android and an Apple
+phone, over the LAN first, once the mkcert root CA is trusted on each. Remote access is a VPN, not a
+public port, and its substrate decision still waits on one fact: whether the ISP provides a public IPv4
+or CGNAT (M12). PWA before VPN because the PWA is useful inside the house and the VPN is not useful at
+all until the tunnel question is answered.
+
 ## Session log
 
 ### 2026-11-30 — Session 5: a backup that can be proved
+
+
 
 Started from the case-collision repair at `73f6509`. Checked both directions rather than trusting
 the report: `ls -1 *.md` and `git ls-files "*.md"` return the same eight names, and a
