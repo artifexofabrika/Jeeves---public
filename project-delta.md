@@ -83,7 +83,7 @@ different machine; generation would also fall from 17 tokens a second to about 9
 | M0 | Read-only audit of record | **MET** | `PROJECT-STATE.md`, 2026-11-23 |
 | M1 | Documentation protocol in place | **MET** | This file set |
 | M2 | Boots cleanly on the target board | **MET** | `compileall` clean on all 31 modules; entry point serves **HTTP 200 on https://192.168.100.2:8443**; TLS guard exits 1 naming missing files; RSS measured 73.9 MB → 508 MB. Required one fix: an `IndentationError` at `jeeves_web.py:545` inherited from `98aeb4b` |
-| M3 | TLS trusted by phone and tablet | **DEFERRED** | Not needed while access is local to the board. mkcert cert already exists in `~/ssl` if it is ever wanted |
+| M3 | TLS trusted by phone and tablet | **ACTIVE** | Unblocked 2026-12-02: the mkcert root CA is served at `/rootca.pem` (certificate only, no login needed) so each phone installs it by URL rather than by cable. Cert SANs already cover `192.168.100.2`, `koorsus` and `localhost`. Remaining: he installs it on the Android and Apple phones — iOS needs the second step, full trust under Certificate Trust Settings — and then the PWA installs to the home screen |
 | M4 | Auth, CSRF and interface binding | UNMET | Session auth, CSRF tokens on all POSTs, bind to the tunnel interface rather than `0.0.0.0` |
 | M5 | Backup that restores | **ACTIVE** | Installed and proven 2026-11-30 19:00, `jeeves-backup.service` with a 03:45 timer: snapshot quiesced the service inside one second, staged three artifacts, counted the lake at 130 records, wrote a 686 KB archive, and the verification decrypted it, checked the stream, and queried both collections. First defect found by the install: the status file went to `/root/.jeeves` because a root oneshot has root's `HOME`, so the alert channel was dead while the journal looked clean — fixed, with two `selftest` checks so it cannot return. `selftest` passes in 5.5 s and proves a damaged archive and a truncated one are both refused. **Escrow drill performed 19:31**: the passphrase in the owner's vault, typed at a prompt rather than read from the key file, decrypted `jeeves-20261130-190421.tar.gz.enc` and listed archive members — `state/.jeeves/` first, with the listing truncated by `head` before the lake. Decryption succeeding is what the drill proves; the contents had already been proved by the 19:04 verification. So the off-device copy is the key that opens the archives, not a note claiming to be. Remaining: the off-device rotation itself, which waits on the annex board (PL-46) |
 | M6 | PWA replaces Telegram | **DEFERRED** | Dropped for the first launch (2026-11-29). Telegram stays retired on privacy grounds; how remote access works is an open question, not a milestone |
@@ -409,6 +409,39 @@ One number left unexplained and not guessed at: the first record question after 
 about 16 s, even though the embedding warm-up completes at 12.5 s and only retrieval is warmed. The
 record path evidently loads something else on first use. It is worth pinning, but not by restarting
 the service while he is using it.
+
+**The four fixable things, done while he was away, 2026-12-02.** No user on the box, so restarts were
+free and each change was tested before the next.
+
+*Wellness capture.* Two faults, both in `modules/wellness/module.py`. Substring matching meant "the
+future state" was logged because "state" contains "ate", so a sentence about the model became a health
+entry; and any ambient speech with a signal word in it was captured, which is how a Bowie lyric ended
+up in the record. Matching is now on word boundaries, an entry needs a first-person statement or an
+explicit logging phrase, "back" is gone as a bare signal (it matched "come back to that"), and an entry
+that came from a watch or an app is tagged "(as reported)" so a later answer never presents a report as
+a measurement. Seven cases tested, including a lyric and a France sentence; all as intended. The four
+entries my own tests wrote into the record were removed by exact text, and the pre-existing false
+entries from the substring bug went with them — the log now holds seven entries, all of them things he
+actually said.
+
+*Time.* Three pieces and no migration: `standing_rules()` opens with the date and time; `memory.json`
+gained a parallel `times` map so stored strings and every existing reader are untouched, and each
+remembered line is offered to the prompt with its age ("just now", "yesterday", "6 days ago"); and the
+greeting reads the last timestamp in `transcript.jsonl` to say when he was last here. Verified: "The
+current date and time is Wednesday 02 December 2026, 08:54", and the greeting reporting "You were last
+here yesterday."
+
+*The PWA.* `/manifest.webmanifest` built from the identity name, `/sw.js` a deliberate no-cache service
+worker, 192 and 512 icons generated from `favicon.png` with PIL, head tags for iOS and Android, and the
+four new paths exempted from the auth gate so a signed-out phone can still install. Served script
+re-parsed after every change.
+
+*The certificate.* `~/ssl/rootCA.pem` is now served at `/rootca.pem`, certificate only, so the phone
+work is a URL and two taps rather than a file transfer. M3 stops being blocked on a cable.
+
+The unexplained sixteen seconds is explained: the first request was racing the 12.5 s retrieval warm-up.
+Asked again after fifteen seconds the same question takes 5.6 s. Nothing to fix; wait for the warm
+before the first question after a restart.
 
 **Open.** The off-device copy waits on the annex board, per the owner's ruling on LUKS (decision
 above, PL-46). Until then the only archive copies are on the same NVMe as the data.

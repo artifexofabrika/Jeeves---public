@@ -10,9 +10,14 @@ from modules import Module
 
 # Words that mean "this is about my body or my head". Deliberately narrow:
 # capturing everything would bury the signal and store small talk forever.
+ACTIVITY_WORDS = ("ran", "run", "running", "walked", "walk", "walking", "cycled", "cycle",
+                  "bike", "biked", "swam", "swim", "hiked", "hike", "lifted", "gym",
+                  "workout", "exercise", "yoga", "row", "rowed", "elliptical", "steps")
+
 SIGNALS = (
     "stress", "stressed", "exhausted", "tired", "sleep", "insomnia", "woke",
-    "pain", "ache", "headache", "migraine", "back", "knee", "shoulder", "hip",
+    "pain", "ache", "headache", "migraine", "back pain", "my back", "lower back",
+    "knee", "shoulder", "hip",
     "mood", "anxious", "anxiety", "depress", "sad", "angry", "frustrat", "overwhelm",
     "ate", "eating", "breakfast", "lunch", "dinner", "meal", "snack", "coffee",
     "drank", "water", "alcohol", "beer", "wine",
@@ -107,6 +112,25 @@ def weight_svg(points, width=560, height=150, pad=26):
         f'{last[0]} · {last[1]:g}</text>'
         f'</svg>'
     )
+
+
+_SIGNAL_RE = None
+
+
+def _signal_re():
+    """Word-boundary match for signals and activities.
+
+    Substring matching put "I would leave it in the future state" into the
+    wellness log, because "state" contains "ate". A record that quietly acquires
+    sentences like that is worse than no record.
+    """
+    global _SIGNAL_RE
+    if _SIGNAL_RE is None:
+        import re
+        terms = sorted(set(SIGNALS) | set(ACTIVITY_WORDS), key=len, reverse=True)
+        _SIGNAL_RE = re.compile(
+            r"\b(?:" + "|".join(re.escape(t) for t in terms) + r")(?:s|es)?\b", re.IGNORECASE)
+    return _SIGNAL_RE
 
 
 def recent_entries(limit=40):
@@ -394,15 +418,30 @@ class Wellness(Module):
                 ("what", "when", "where", "how", "who", "why", "do ", "did ",
                  "is ", "are ", "can ", "could ", "should ", "was ", "were ")):
             return
-        if not any(s in low for s in SIGNALS):
+        # Ambient speech must not become a medical record. Something he happens
+        # to say near the microphone — a lyric, a remark about the code — is not
+        # a measurement, and on 2026-11-30 a Bowie lyric and a sentence about the
+        # model both went into the wellness log. An entry now needs either an
+        # explicit logging phrase or a first-person statement naming something
+        # concrete, which is what separates "my knee ached on the walk" from
+        # "the kids will just crash with God-given ass".
+        import re
+        explicit = any(m in low for m in ("log ", "note that", "record that", "log that"))
+        first_person = bool(re.search(r"\b(i|i've|i'm|i'd|my|we|we've|our)\b", low))
+        if not (explicit or first_person):
+            return
+        if not _signal_re().search(low):
             return
         try:
-            import re
             import lake_utils
             clean = re.sub(r"^\s*(jeeves|hey|hi|well|so|and)\b[,\s]+", "", text.strip(),
                            flags=re.IGNORECASE)
             stamp = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
-            lake_utils.store_wellness_entry(f"{stamp}: {clean}")
+            # A watch or an app is a report, not a measurement made here. Say so
+            # in the entry, so a later answer never presents it as counted.
+            reported = any(w in low for w in ("strava", "watch", "tracker", "app says",
+                                              "app told me", "my phone says"))
+            lake_utils.store_wellness_entry(f"{stamp}: {clean}{' (as reported)' if reported else ''}")
         except Exception:
             pass
 

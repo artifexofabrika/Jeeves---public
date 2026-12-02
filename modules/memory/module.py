@@ -144,16 +144,46 @@ def recent_statements():
     return list(_load().get("recent") or [])
 
 
+def _age_label(stamp):
+    """How long ago, in words. Empty when the entry carries no timestamp."""
+    try:
+        when = datetime.datetime.fromisoformat(stamp)
+    except (TypeError, ValueError):
+        return ""
+    minutes = (datetime.datetime.now() - when).total_seconds() / 60.0
+    if minutes < 50:
+        return "just now"
+    if minutes < 60 * 20:
+        return "%d hours ago" % int(minutes // 60)
+    days = int(minutes // (60 * 24))
+    if days <= 1:
+        return "yesterday"
+    if days < 30:
+        return "%d days ago" % days
+    return "over a month ago"
+
+
 def summary_text():
-    """What the prompt sees. Verbatim, recent, and capped."""
+    """What the prompt sees. Verbatim, recent, and capped.
+
+    Each line carries how old it is. Without that, "I had a bad night" from
+    three days ago reads as this morning, and a valet who cannot tell the
+    difference is not keeping a record, he is reciting one.
+    """
     lines = recent_statements()
     if not lines:
         return ""
-    body = "\n".join("- " + ln for ln in lines)
+    stamps = _load().get("times") or {}
+    body_lines = []
+    for line in lines:
+        age = _age_label(stamps.get(line, ""))
+        body_lines.append(("- (" + age + ") " + line) if age else ("- " + line))
+    body = "\n".join(body_lines)
     if len(body) > MAX_INJECT:
         body = body[-MAX_INJECT:]
     return ("Things he has told you recently, in his own words. Treat them as true, "
-            "but as his statements rather than measurements:\n" + body)
+            "but as his statements rather than measurements, and note how old each one "
+            "is:\n" + body)
 
 
 def _worth_keeping(text):
@@ -250,7 +280,11 @@ class Memory(Module):
             recent = [ln for ln in (data.get("recent") or []) if ln != line]
             recent.append(line)
             data["recent"] = recent[-KEEP:]
-            data["updated"] = datetime.datetime.now().isoformat(timespec="seconds")
+            now_iso = datetime.datetime.now().isoformat(timespec="seconds")
+            stamps = data.get("times") or {}
+            stamps[line] = now_iso
+            data["times"] = {k: v for k, v in stamps.items() if k in data["recent"]}
+            data["updated"] = now_iso
             _save(data)
 
 

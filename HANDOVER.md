@@ -73,6 +73,24 @@ working code is his, not yours. Three rules, learned the expensive way in sessio
 After any change to the page, reload it and exercise the microphone and the spoken reply, not just
 the HTML. A valid script that is not permitted to play is still a broken appliance.
 
+## Phone, certificate, and the home-screen app
+
+The certificate is served by the appliance, so no cable is needed. On each phone, open
+`https://192.168.100.2:8443/rootca.pem` — accept the warning once — and install it:
+
+- **iPhone:** Settings shows "Profile Downloaded" → Install. Then Settings → General → About →
+  Certificate Trust Settings → switch on full trust for the Jeeves CA. Without that second step iOS
+  will refuse the page, whatever the profile does.
+- **Android:** Settings → Security → Encryption & credentials → Install a certificate → CA certificate
+  → pick the downloaded file. Chrome trusts a user CA for browsing; apps generally do not, which
+  matters only if something other than the browser is ever pointed at this host.
+
+Then the app installs to the home screen and runs full screen: iOS Safari → Share → Add to Home Screen;
+Android Chrome → menu → Install app. The manifest takes its name from the identity setting, and
+`/sw.js` deliberately caches nothing — a cached health app shows yesterday's numbers.
+
+Only the certificate is served at that path, never the key (`~/ssl/key.pem` stays where it is).
+
 ## The workflow that works
 
 Git only pushes **from the Jetson**. Windows is for editing.

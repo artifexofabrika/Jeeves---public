@@ -231,13 +231,43 @@ def _unsupported_figures(reply, context, question=""):
     return sorted(_figures(reply) - allowed)
 
 
+def _last_seen():
+    """When he was last here, from the transcript's own timestamps.
+
+    Silence under an hour: he is mid-conversation, not returning. This is what
+    gives the valet a sense of days passing between visits.
+    """
+    try:
+        path = os.path.expanduser("~/.jeeves/transcript.jsonl")
+        with open(path, "rb") as f:
+            f.seek(0, os.SEEK_END)
+            size = f.tell()
+            f.seek(max(0, size - 4096))
+            tail = f.read().decode("utf-8", "replace").strip().splitlines()
+        if not tail:
+            return ""
+        when = datetime.datetime.fromisoformat(json.loads(tail[-1]).get("t", ""))
+    except Exception:
+        return ""
+    hours = (datetime.datetime.now() - when).total_seconds() / 3600.0
+    if hours < 1:
+        return ""
+    if hours < 20:
+        return "You were last here %d hours ago." % int(hours)
+    days = int(hours // 24)
+    if days <= 1:
+        return "You were last here yesterday."
+    return "You were last here %d days ago." % days
+
+
 def standing_rules():
     """Everything a module wants present on every turn, in load order.
 
     Composed rather than first-match: the health rules and the conversation
     summary are both required, and returning only one silently dropped memory.
     """
-    parts = []
+    parts = ["The current date and time is "
+             + datetime.datetime.now().strftime("%A %d %B %Y, %H:%M") + "."]
     for m in MODULES:
         fn = getattr(m, "standing_context", None)
         if not callable(fn):
@@ -284,6 +314,12 @@ LOGIN_HTML = """<!DOCTYPE html>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Jeeves</title>
 <link rel="icon" type="image/png" href="/favicon.png">
+<meta name="theme-color" content="#16161a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Jeeves">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<link rel="manifest" href="/manifest.webmanifest">
 <style>
  body { background:#16161a; color:#e8e6e1; font-family:"Segoe UI",system-ui,sans-serif;
         display:flex; align-items:center; justify-content:center; height:100vh; margin:0; }
@@ -316,7 +352,8 @@ def _require_login():
             host = origin.split("//")[-1].split("/")[0]
             if host != request.host:
                 return jsonify({"reply": "Cross-site request refused."}), 403
-    if request.path in ("/login", "/favicon.png", "/favicon.ico"):
+    if request.path in ("/login", "/favicon.png", "/favicon.ico", "/manifest.webmanifest",
+                        "/sw.js", "/icon-192.png", "/icon-512.png", "/rootca.pem"):
         return None
     if session.get("ok"):
         return None
@@ -375,6 +412,12 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Jeeves</title>
 <link rel="icon" type="image/png" href="/favicon.png">
+<meta name="theme-color" content="#16161a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Jeeves">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<link rel="manifest" href="/manifest.webmanifest">
 <style>
   :root { --bg:#16161a; --panel:#1e1e24; --ink:#e8e6e1; --dim:#8d8a84; --accent:#c0a878; --user:#2b3a55; }
   * { box-sizing:border-box; margin:0; padding:0; }
@@ -453,6 +496,12 @@ function renderSpeaker() {
   spk.className = speakOn ? "on" : "off";
 }
 renderSpeaker();
+
+// Install to the home screen. The service worker caches nothing; it is here
+// only because a browser will not offer to install a site without one.
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("/sw.js").catch(function () {});
+}
 var voice = null;
 
 function pickVoice() {
@@ -963,6 +1012,67 @@ def _voice_check(reply, asked):
     return reply
 
 
+@app.route('/rootca.pem')
+def root_ca():
+    """The mkcert root CA, for a phone to install.
+
+    Only the certificate, never the key. Without it installed, iOS refuses the
+    page outright and will not install the home-screen app, so this has to be
+    reachable before anyone is signed in.
+    """
+    path = os.path.expanduser("~/ssl/rootCA.pem")
+    if not os.path.exists(path):
+        return Response("no root CA at " + path, status=404, mimetype="text/plain")
+    return send_file(path, mimetype="application/x-pem-file", as_attachment=True,
+                     download_name="jeeves-rootCA.pem")
+
+
+@app.route('/manifest.webmanifest')
+def pwa_manifest():
+    """Installable on a phone home screen, full screen, no browser chrome."""
+    try:
+        from modules.settings.module import identity
+        name = identity().get("self_name") or "Jeeves"
+    except Exception:
+        name = "Jeeves"
+    manifest = {
+        "name": name,
+        "short_name": name,
+        "start_url": "/",
+        "scope": "/",
+        "display": "standalone",
+        "background_color": "#16161a",
+        "theme_color": "#16161a",
+        "icons": [
+            {"src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+            {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+        ],
+    }
+    return Response(json.dumps(manifest), mimetype="application/manifest+json")
+
+
+@app.route('/sw.js')
+def service_worker():
+    """A service worker that caches nothing.
+
+    Caching is how a health app starts showing yesterday's numbers at eleven at
+    night. It exists only because a browser will not offer to install a site
+    without one, and it passes every request straight through.
+    """
+    body = ("self.addEventListener('install', function (e) { self.skipWaiting(); });\n"
+            "self.addEventListener('activate', function (e) { e.waitUntil(self.clients.claim()); });\n"
+            "self.addEventListener('fetch', function (e) { e.respondWith(fetch(e.request)); });\n")
+    return Response(body, mimetype="application/javascript")
+
+
+@app.route('/icon-192.png')
+@app.route('/icon-512.png')
+def pwa_icon():
+    name = request.path.lstrip('/')
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'static', name)
+    return send_file(path, mimetype='image/png')
+
+
 @app.route('/chat', methods=['POST'])
 def chat():
     import datetime
@@ -1023,10 +1133,12 @@ def chat():
         except Exception:
             addr = "sir"
         b = brief_text(MODULES)
+        seen = _last_seen()
         if b:
-            reply = f"I am well, thank you. {b} What is on your mind, {addr}?"
+            reply = f"I am well, thank you. {b} {seen} What is on your mind, {addr}?"
+            reply = reply.replace("  ", " ")
         else:
-            reply = f"I am well, thank you, {addr}. Nothing is waiting. What is on your mind?"
+            reply = f"I am well, thank you, {addr}. {seen} What is on your mind?".replace("  ", " ")
         lake_utils.store_raw_message(user_msg)
         return jsonify({'reply': reply})
 
