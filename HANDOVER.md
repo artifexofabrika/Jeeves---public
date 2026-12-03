@@ -75,19 +75,33 @@ the HTML. A valid script that is not permitted to play is still a broken applian
 
 ## Phone, certificate, and the home-screen app
 
-The certificate is served by the appliance, so no cable is needed. On each phone, open
-`https://192.168.100.2:8443/rootca.pem` — accept the warning once — and install it:
+**What actually matters on Android, learned the hard way 2026-12-02.** Three separate gates, all of
+which look like "the server is broken":
+
+1. **Android 16's local-network permission.** Chrome (and every app) must be granted access to private
+   addresses before it can reach `192.168.x.x` at all — without it you get "this site cannot be
+   reached" no matter how correct the URL is. It looks identical to a dead server.
+2. **Chrome specifically refused even with the permission granted**, and so did Brave until it was
+   granted; Brave then worked. Do not spend an evening in Chrome.
+3. **Firefox for Android cannot trust a private CA** — it keeps its own certificate store — so the
+   microphone and the app install will never work there. Use a Chromium browser.
+
+Voice works in Brave even on the certificate warning, so **the CA is cosmetic for use** and only
+required for the installed app and the padlock. The certificate is served by the appliance, so no
+cable is needed. On each phone, open `https://<address>/rootca.pem` — accept the warning once — and
+install it:
 
 - **iPhone:** Settings shows "Profile Downloaded" → Install. Then Settings → General → About →
   Certificate Trust Settings → switch on full trust for the Jeeves CA. Without that second step iOS
-  will refuse the page, whatever the profile does.
-- **Android:** Settings → Security → Encryption & credentials → Install a certificate → CA certificate
-  → pick the downloaded file. Chrome trusts a user CA for browsing; apps generally do not, which
-  matters only if something other than the browser is ever pointed at this host.
+  refuses the page, whatever the profile does.
+- **Android (Pixel, Android 16):** Settings → search `cert` → Install a certificate → CA certificate →
+  Install anyway → pick the downloaded file. The old path (Security → Encryption & credentials) has
+  moved under **More security & privacy** and may not exist at all. To confirm it took: Settings →
+  search `trusted` → Trusted credentials → **User** tab → `mkcert jeeves@koorsus`.
 
-Then the app installs to the home screen and runs full screen: iOS Safari → Share → Add to Home Screen;
-Android Chrome → menu → Install app. The manifest takes its name from the identity setting, and
-`/sw.js` deliberately caches nothing — a cached health app shows yesterday's numbers.
+Then the app installs: Brave menu → **Install and create shortcut**; iOS Safari → Share → Add to Home
+Screen. The manifest takes its name from the identity setting, and `/sw.js` deliberately caches
+nothing — a cached health app shows yesterday's numbers.
 
 Only the certificate is served at that path, never the key (`~/ssl/key.pem` stays where it is).
 
