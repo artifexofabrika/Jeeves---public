@@ -449,6 +449,16 @@ HTML_TEMPLATE = """<!DOCTYPE html>
   button { background:var(--accent); color:#16161a; border:none; border-radius:10px; padding:0 18px; font-size:15px; font-weight:600; cursor:pointer; }
   button:disabled { opacity:.45; cursor:default; }
   #spk { background:transparent; border:1px solid #33333c; color:var(--ink); padding:3px 9px; font-size:15px; font-weight:400; border-radius:8px; cursor:pointer; margin-left:10px; }
+  #cfg { background:transparent; border:1px solid #33333c; color:var(--ink); padding:3px 9px; font-size:15px; text-decoration:none; border-radius:8px; margin-left:6px; }
+  /* On a phone the 190px rail eats half the screen, so it becomes an icon strip
+     and the chat keeps its width. The gear in the header is the guaranteed way
+     to reach Settings when the rail is scrolled or narrow. */
+  @media (max-width: 700px) {
+    #rail { flex: 0 0 56px; padding: 10px 4px; }
+    #rail a { justify-content: center; padding: 10px 0; font-size: 0; }
+    #rail a .ic { font-size: 17px; }
+    #rail .brand, #rail .foot { display: none; }
+  }
   #spk.on { border-color:#4f7a4a; color:#a8d49a; background:#1d2a1d; }
   #spk.off { border-color:#8a3b36; color:#e0877f; background:#2a1f20; }
   #mic { background:transparent; border:1px solid #33333c; color:var(--ink); padding:0 12px; font-size:18px; font-weight:400; border-radius:8px; cursor:pointer; }
@@ -460,7 +470,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 <!--NAV-->
 </nav>
 <main>
-<header><span class="name">Jeeves</span><button id="spk" title="Speak replies">&#128266;</button><span class="state" id="state">ready</span></header>
+<header><span class="name">Jeeves</span><button id="spk" title="Speak replies">&#128266;</button><a id="cfg" href="/settings" title="Settings">&#9881;</a><span class="state" id="state">ready</span></header>
 <div id="log"><div class="wrap" id="wrap">
   <div class="m jeeves"><div class="b">Good day, sir.</div></div>
 </div></div>
