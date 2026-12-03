@@ -60,6 +60,16 @@ _PAGE = """<!DOCTYPE html>
   itself is never written anywhere. Five wrong attempts locks that address out for fifteen minutes.</div>
 </div>
 <div class="card">
+  <h1>Phone &amp; certificate</h1>
+  <div class="hint">To trust this appliance on your phone, install its certificate once:
+  <b><a href="/rootca.pem">download the certificate</a></b>. Then on Android, Settings &rarr;
+  Security &rarr; Encryption &amp; credentials &rarr; Install a certificate &rarr; CA certificate,
+  and pick the file from Downloads. Android will warn that the network could be monitored; that
+  warning stays for any private certificate and is not a fault.</div>
+  <div class="hint">Once the padlock is ordinary, Chrome's menu offers <b>Install app</b>, and the
+  chat opens full screen with no address bar. No typing needed for any of it.</div>
+</div>
+<div class="card">
   <h1>Backup</h1>
   {% if b.health == 'ok' %}
   <div class="hint">Last snapshot <b>{{ b.when }}</b> — {{ b.size }}, {{ b.records }} records,
