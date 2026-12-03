@@ -353,7 +353,7 @@ def _require_login():
             if host != request.host:
                 return jsonify({"reply": "Cross-site request refused."}), 403
     if request.path in ("/login", "/favicon.png", "/favicon.ico", "/manifest.webmanifest",
-                        "/sw.js", "/icon-192.png", "/icon-512.png", "/rootca.pem"):
+                        "/sw.js", "/icon-192.png", "/icon-512.png", "/rootca.pem", "/rootca.crt"):
         return None
     if session.get("ok"):
         return None
@@ -1036,6 +1036,21 @@ def root_ca():
         return Response("no root CA at " + path, status=404, mimetype="text/plain")
     return send_file(path, mimetype="application/x-pem-file", as_attachment=True,
                      download_name="jeeves-rootCA.pem")
+
+
+@app.route('/rootca.crt')
+def root_ca_crt():
+    """The same certificate with the extension Android's installer accepts.
+
+    The CA installer's file picker filters by type and will not show a .pem,
+    which is a bewildering way to fail: the download succeeded, the file is
+    there, and the picker says there is nothing to display.
+    """
+    path = os.path.expanduser("~/ssl/rootCA.pem")
+    if not os.path.exists(path):
+        return Response("no root CA at " + path, status=404, mimetype="text/plain")
+    return send_file(path, mimetype="application/x-x509-ca-cert", as_attachment=True,
+                     download_name="jeeves-rootCA.crt")
 
 
 @app.route('/manifest.webmanifest')
