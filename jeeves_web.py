@@ -470,13 +470,14 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 <!--NAV-->
 </nav>
 <main>
-<header><span class="name">Jeeves</span><button id="spk" title="Speak replies">&#128266;</button><a id="cfg" href="/settings" title="Settings">&#9881;</a><span class="state" id="state">ready</span></header>
+<header><span class="name">Jeeves</span><a id="cfg" href="/settings" title="Settings">&#9881;</a><span class="state" id="state">ready</span></header>
 <div id="log"><div class="wrap" id="wrap">
   <div class="m jeeves"><div class="b">Good day, sir.</div></div>
 </div></div>
 <form id="f">
   <div class="row">
     <input type="text" id="q" autocomplete="off" autofocus placeholder="Speak to Jeeves...">
+    <button type="button" id="spk" title="Speak replies">&#128266;</button>
     <button type="button" id="mic" title="Speak to Jeeves">&#127908;</button>
     <button type="submit" id="send">Send</button>
   </div>
