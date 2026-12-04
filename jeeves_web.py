@@ -1029,6 +1029,27 @@ def _search_terms(text):
     return " ".join(kept[:8]).strip()
 
 
+def _strip_pleasantries(text):
+    """Drop the courtesy from a spoken message and keep the question.
+
+    "That's fantastic. Thank you. What is the weather in Columbus going to be
+    today?" was searched as "That's fantastic Thank you weather Columbus Ohio"
+    because a grateful sentence before a question is not part of it.
+    """
+    text = (text or "").strip()
+    parts = [p for p in re.split(r"(?<=[.!?])\s+", text) if p.strip()]
+    if len(parts) > 1:
+        chosen = parts[-1]
+        for part in reversed(parts):
+            if "?" in part and len(part.split()) >= 3:
+                chosen = part
+                break
+        text = chosen
+    text = re.sub(r"^(thanks|thank you|that's fantastic|that is fantastic|great|perfect|"
+                  r"okay|ok|got it|good|cheers|nice)[,!\s]+", "", text.strip(), flags=re.I)
+    return text.strip()
+
+
 def _search_query(text):
     """Strip the asking out of a search request, leaving the thing to look up.
 
@@ -1250,18 +1271,19 @@ def chat():
         )})
 
     if search_intent or live_fact:
-        query = _search_query(user_msg) or user_msg.strip(" .?!")
+        stem = _strip_pleasantries(user_msg)
+        query = _search_query(stem) or _search_terms(stem) or stem
         if not web_on:
             return jsonify({'reply': (
                 "Search is switched off, sir, so I cannot look that up. Set "
                 "WEB_SEARCH_ENABLED=true in ~/.env and restart the service."
             )})
         try:
-            hits = web_search.search(query, max_results=3, daily_limit=50)
+            hits = web_search.search(query, max_results=5, daily_limit=50)
             if not hits:
-                simpler = _search_terms(user_msg)
+                simpler = _search_terms(stem)
                 if simpler and simpler.lower() != query.lower():
-                    hits = web_search.search(simpler, max_results=3, daily_limit=50)
+                    hits = web_search.search(simpler, max_results=5, daily_limit=50)
                     if hits:
                         query = simpler
         except Exception as exc:  # noqa: BLE001
@@ -1271,12 +1293,36 @@ def chat():
                 "I searched the web for " + query + " and got nothing back, sir. That is the "
                 "network or the provider refusing, not your records."
             )})
-        lines = ["I searched the web for " + query + ". From the web, not your records:"]
-        for i, hit in enumerate(hits, 1):
-            title = str(hit.get('title', ''))[:120]
-            snippet = str(hit.get('snippet', ''))[:160]
-            lines.append(str(i) + ". " + title + " - " + snippet)
-        return jsonify({'reply': "\n".join(lines)})
+        # If no result carries a digit, the sources did not state the answer, and
+        # asking the model anyway is how it produced "429.40 USD/oz" for the gold
+        # price on 2026-12-04 — a figure that appears nowhere and is not gold's.
+        if not any(re.search(r"\d", str(h.get("snippet", ""))) for h in hits):
+            return jsonify({'reply': (
+                "From the web, not your records. The results I found do not state a figure at "
+                "all, sir, so there is nothing to report and I will not invent one."
+            )})
+        # Read the results and answer, rather than handing over the wall of text.
+        # The whole snippet is kept: trimming to the last clause removed the very
+        # sentence holding the figure ("the current price of gold is ...").
+        def _clean(hit):
+            text = str(hit.get("snippet", "")).strip()
+            return text[:280]
+
+        context = "\n".join(str(i) + ". " + _clean(h) for i, h in enumerate(hits, 1))
+        answer_prompt = (
+            "Answer the question in one short sentence, using only the search results below. "
+            "If they state a figure, quote it exactly with its unit. If they do not contain the "
+            "answer, reply with exactly the words NOT FOUND and nothing else. Never supply a "
+            "figure that is not written in the results.\n\n"
+            "Search results:\n" + context + "\n\nQuestion: " + query)
+        answer = (ask_llm(answer_prompt) or "").strip()
+        unsupported = _unsupported_figures(answer, context, query)
+        if not answer or unsupported or answer.upper().startswith("NOT FOUND"):
+            return jsonify({'reply': (
+                "From the web, not your records. I found sources, sir, but none of them states "
+                "the answer plainly enough for me to repeat it, and I will not guess at it."
+            )})
+        return jsonify({'reply': "From the web, not your records. " + answer})
     if ("add to wellness" not in lower_msg) and any(
             k in lower_msg for k in ("health data", "wellness", "food intake",
                                      "what do you record", "do you record",
