@@ -1029,6 +1029,76 @@ def _search_terms(text):
     return " ".join(kept[:8]).strip()
 
 
+WEATHER_WORDS = ("weather", "forecast", "temperature", "how hot", "how cold",
+                 "chance of rain", "will it rain", "will it snow", "humidity")
+
+
+def _weather_place(text):
+    """The place out of a weather question, or empty."""
+    t = re.sub(r"\b(what|whats|what's|is|are|will|the|be|going|to|today|tonight|tomorrow|"
+               r"like|weather|forecast|temperature|temperatures|in|at|for|how|hot|cold|"
+               r"chance|of|rain|snow|there|it|right|now)\b", " ", text or "", flags=re.I)
+    t = re.sub(r"[^A-Za-z ,.'-]", " ", t)
+    return re.sub(r"\s+", " ", t).strip(" ,.")
+
+
+def _weather_answer(text):
+    """Today's forecast from Open-Meteo: structured data, no model involved.
+
+    A 3B asked to summarise a weather page invented a gold price on the same
+    evening, so weather does not go near the model: geocode the place, ask the
+    service for the day, state three numbers. No key, no account, no reliance
+    on a snippet containing what we need.
+    """
+    try:
+        place = _weather_place(text)
+        if len(place) < 2:
+            return "Which place, sir?"
+        # Geocoding wants "Columbus", not "Columbus Ohio", so progressively
+        # shorter candidates are tried before giving up.
+        words = place.split()
+        candidates = [place]
+        if len(words) > 2:
+            candidates.append(" ".join(words[:2]))
+        if len(words) > 1:
+            candidates.append(words[0])
+        hit = None
+        for candidate in candidates:
+            geo = requests.get("https://geocoding-api.open-meteo.com/v1/search",
+                               params={"name": candidate, "count": 1, "language": "en",
+                                       "format": "json"}, timeout=8).json()
+            hit = (geo.get("results") or [None])[0]
+            if hit:
+                break
+        if not hit:
+            return None
+        day = 1 if "tomorrow" not in (text or "").lower() else 2
+        label = ", ".join(str(x) for x in (hit.get("name"), hit.get("admin1"),
+                                          hit.get("country")) if x)
+        daily = requests.get(
+            "https://api.open-meteo.com/v1/forecast",
+            params={"latitude": hit.get("latitude"), "longitude": hit.get("longitude"),
+                    "daily": "temperature_2m_max,temperature_2m_min,precipitation_probability_max",
+                    "timezone": "auto", "forecast_days": day, "temperature_unit": "celsius"},
+            timeout=8).json().get("daily") or {}
+        when = -1
+        hi = (daily.get("temperature_2m_max") or [None])[when]
+        lo = (daily.get("temperature_2m_min") or [None])[when]
+        rain = (daily.get("precipitation_probability_max") or [None])[when]
+        if hi is None or lo is None:
+            return None
+        parts = ["high %.0f C (%.0f F)" % (hi, hi * 9 / 5 + 32),
+                 "low %.0f C (%.0f F)" % (lo, lo * 9 / 5 + 32)]
+        if rain is not None:
+            parts.append("%d%% chance of precipitation" % rain)
+        dayname = "tomorrow" if day == 2 else "today"
+        return ("In " + label + " " + dayname + ": " + ", ".join(parts) +
+                ". From the weather service, not your records.")
+    except Exception as exc:  # noqa: BLE001
+        print("weather lookup failed: %s" % exc, flush=True)
+        return None
+
+
 def _strip_pleasantries(text):
     """Drop the courtesy from a spoken message and keep the question.
 
@@ -1269,6 +1339,11 @@ def chat():
             "No, sir. Search is switched off on this machine, so nothing here reaches the web. "
             "Set WEB_SEARCH_ENABLED=true in ~/.env and restart if you want it."
         )})
+
+    if (not is_personal) and any(w in lower_msg for w in WEATHER_WORDS):
+        forecast = _weather_answer(user_msg)
+        if forecast:
+            return jsonify({'reply': forecast})
 
     if search_intent or live_fact:
         stem = _strip_pleasantries(user_msg)
