@@ -357,8 +357,13 @@ def _require_login():
         return None
     if session.get("ok"):
         return None
-    if request.path.startswith("/api") or request.is_json:
-        return jsonify({"reply": "Session expired. Reload and sign in, sir."}), 401
+    if request.path.startswith("/api") or request.is_json or request.path in ("/stt", "/tts"):
+        # /stt is a multipart POST, so it fell through to an HTML redirect and
+        # the page tried to parse the login page as JSON: "Unexpected token <".
+        # Anything the page calls with fetch answers in JSON, so it can say
+        # "session expired" instead of failing to parse.
+        return jsonify({"reply": "Session expired. Reload and sign in, sir.",
+                        "text": "", "error": "session expired"}), 401
     return redirect(url_for("login"))
 
 @app.route("/login", methods=["GET", "POST"])
@@ -701,7 +706,10 @@ function listenOnce() {
       state.textContent = "transcribing...";
       send.disabled = true;
       fetch("/stt", { method: "POST", body: fd })
-        .then(function (r) { return r.json(); })
+        .then(function (r) {
+          if (!r.ok) { throw new Error(r.status === 401 ? "session expired" : "server said " + r.status); }
+          return r.json();
+        })
         .then(function (d) {
           state.textContent = "ready";
           send.disabled = false;
@@ -730,8 +738,14 @@ function listenOnce() {
         .catch(function (err) {
           state.textContent = "ready";
           send.disabled = false;
-          add("err", "Transcription failed: " + err);
-          if (listening) { setTimeout(listenOnce, 1200); }
+          if (String(err).indexOf("session expired") >= 0) {
+            listening = false;
+            mic.className = "";
+            add("err", "Your session has expired, sir. Reload the page and sign in again.");
+          } else {
+            add("err", "Transcription failed: " + err);
+            if (listening) { setTimeout(listenOnce, 1200); }
+          }
         });
     };
     recorder.start();
@@ -785,14 +799,22 @@ function sendText(raw) {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ message: text })
-  }).then(function (r) { return r.json(); })
+  }).then(function (r) {
+    if (!r.ok) { throw new Error(r.status === 401 ? "session expired" : "server said " + r.status); }
+    return r.json();
+  })
     .then(function (d) {
       pending.textContent = d.reply || "(no reply)";
       say(d.reply);
     })
     .catch(function (err) {
-      pending.textContent = "Connection error: " + err;
-      pending.parentElement.className = "m err";
+      if (String(err).indexOf("session expired") >= 0) {
+        pending.textContent = "Your session has expired, sir. Reload the page and sign in again.";
+        pending.parentElement.className = "m err";
+      } else {
+        pending.textContent = "Connection error: " + err;
+        pending.parentElement.className = "m err";
+      }
     })
     .finally(function () {
       send.disabled = false;
