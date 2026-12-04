@@ -637,7 +637,9 @@ var chunks = [];
 var watcher = null;
 var AUTOSEND = true;      // one tap: you speak, you pause, it stops and sends
 var SILENCE_MS = 2500;    // a pause this long ends the recording; 1100 was cutting him off mid-thought
-var SPEECH_RMS = 0.012;   // above this is voice, below is room
+var SPEECH_RMS = 0.006;   // above this is voice, below is room; lowered after silence was misread
+var peakRms = 0;          // loudest moment of this recording, for the diagnostic
+var speechMs = 0;         // how much of it was above the threshold
 
 function stopWatcher() {
   if (watcher) {
@@ -667,7 +669,13 @@ function watchSilence(stream) {
       var sum = 0;
       for (var i = 0; i < buf.length; i++) { sum += buf[i] * buf[i]; }
       var rms = Math.sqrt(sum / buf.length);
-      if (rms >= SPEECH_RMS) { spoke = true; quietSince = 0; return; }
+      if (rms > peakRms) { peakRms = rms; }
+      // Show the level while it listens. Without this, a microphone delivering
+      // silence and a microphone working perfectly look identical from outside.
+      var bars = Math.min(7, Math.floor(rms * 900));
+      state.textContent = "listening " +
+        String.fromCharCode(0x2581 + bars).repeat(4);
+      if (rms >= SPEECH_RMS) { spoke = true; speechMs += 100; quietSince = 0; return; }
       if (!spoke) { return; }
       if (!quietSince) { quietSince = Date.now(); return; }
       if (Date.now() - quietSince >= SILENCE_MS) {
@@ -695,6 +703,7 @@ function listenOnce() {
   navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
     chunks = [];
     recorder = new MediaRecorder(stream);
+    peakRms = 0; speechMs = 0;
     recorder.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
     recorder.onstop = function () {
       stopWatcher();
@@ -731,7 +740,8 @@ function listenOnce() {
               add("err", "I have stopped listening, sir: three attempts heard nothing.");
             } else {
               add("err", "Nothing recognised" + (d.error ? ": " + d.error : "") +
-                  ". Try once more, a little closer to the microphone.");
+                  ". Peak level " + peakRms.toFixed(3) + ", " + speechMs +
+                  " ms of speech" + (peakRms < 0.004 ? " - the microphone is delivering silence, so check its permission." : " - try again, a little closer."));
             }
           }
         })
