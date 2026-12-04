@@ -894,7 +894,7 @@ def tts():
         # clipping words, and the short sentence pause keeps it conversational
         # rather than the portentous delivery the default produced.
         subprocess.run([piper_bin, "-m", model, "-f", path,
-                        "--length-scale", "0.82", "--sentence-silence", "0.12"],
+                        "--length-scale", "0.70", "--sentence-silence", "0.10"],
                        input=text.encode("utf-8"), timeout=45,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
         with open(path, "rb") as f:
@@ -1010,6 +1010,23 @@ LIVE_FACT_WORDS = ("price", "cost", "exchange rate", "how much is", "how much ar
                    "worth", "weather", "forecast", "news", "headline", "score",
                    "who won", "stock price", "share price", "quote", "market price",
                    "spot price")
+
+
+_QUERY_STOP = {"what", "whats", "what's", "is", "are", "was", "were", "the", "a", "an",
+               "going", "to", "be", "will", "it", "in", "at", "of", "on", "today", "now",
+               "right", "please", "me", "tell", "how", "much", "does", "do", "this", "that",
+               "there", "for", "and", "like", "supposed", "currently"}
+
+
+def _search_terms(text):
+    """The content words of a question, for a second attempt.
+
+    "what is the weather going to be in Columbus" is a fine question and a
+    useless query string: no engine matches it. "weather columbus" does.
+    """
+    words = re.findall(r"[A-Za-z0-9']+", text or "")
+    kept = [w for w in words if w.lower() not in _QUERY_STOP]
+    return " ".join(kept[:8]).strip()
 
 
 def _search_query(text):
@@ -1241,6 +1258,12 @@ def chat():
             )})
         try:
             hits = web_search.search(query, max_results=3, daily_limit=50)
+            if not hits:
+                simpler = _search_terms(user_msg)
+                if simpler and simpler.lower() != query.lower():
+                    hits = web_search.search(simpler, max_results=3, daily_limit=50)
+                    if hits:
+                        query = simpler
         except Exception as exc:  # noqa: BLE001
             return jsonify({'reply': "Search failed: " + type(exc).__name__ + "."})
         if not hits:

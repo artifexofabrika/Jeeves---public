@@ -61,19 +61,34 @@ def _brave_search(query, max_results=3):
         return []
 
 def _ddg_search(query, max_results=3):
+    """Search through whichever ddgs backend is answering.
+
+    The library's default `duckduckgo` backend stopped returning anything in
+    December 2026 — it reports "No results found" for every query while the
+    html and lite front ends answer normally. Measured on the board: html 0.9 s
+    with three results, lite 2.6 s with three, duckduckgo, bing, mojeek, yahoo,
+    brave and google all empty. So the working ones are tried first and the
+    default is kept last as a courtesy.
+    """
     try:
         from ddgs import DDGS
-        results = []
-        with DDGS() as ddgs:
-            for r in ddgs.text(query, max_results=max_results):
+    except Exception as exc:  # noqa: BLE001
+        _log(query, "ddgs missing: %s" % exc)
+        return []
+    for backend in ("html", "lite", "duckduckgo"):
+        try:
+            results = []
+            for r in DDGS().text(query, max_results=max_results, backend=backend):
                 results.append({
                     "title": r.get("title", ""),
-                    "snippet": r.get("body", "")[:300]
+                    "snippet": (r.get("body") or r.get("snippet") or "")[:300],
                 })
-        return results
-    except Exception as e:
-        _log(query, f"DDG error: {e}")
-        return []
+            if results:
+                _log(query, "backend %s, %d results" % (backend, len(results)))
+                return results
+        except Exception as exc:  # noqa: BLE001
+            _log(query, "backend %s failed: %s" % (backend, exc))
+    return []
 
 def search(query, max_results=3, daily_limit=50):
     count = _load_daily_count()
