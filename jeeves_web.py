@@ -890,7 +890,11 @@ def tts():
     fd, path = tempfile.mkstemp(suffix=".wav")
     os.close(fd)
     try:
-        subprocess.run([piper_bin, "-m", model, "-f", path],
+        # A length scale below 1.0 speaks faster; 0.82 is brisk without
+        # clipping words, and the short sentence pause keeps it conversational
+        # rather than the portentous delivery the default produced.
+        subprocess.run([piper_bin, "-m", model, "-f", path,
+                        "--length-scale", "0.82", "--sentence-silence", "0.12"],
                        input=text.encode("utf-8"), timeout=45,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
         with open(path, "rb") as f:
