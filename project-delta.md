@@ -249,9 +249,23 @@ happens in one pass rather than in the middle of a working system. Practical con
 later: settle the name before anything goes to a printer, because the wordmark appears on the cards
 and on the site.
 
+**2026-12-04 — The product is called Amanuensis. Internal names stay Jeeves.** Owner's decision. The
+brand, the site, the cards and anything a customer reads become **Amanuensis**; the repository, the
+`~/jeeves` path, `jeeves-web.service`, `/mnt/jeeves-backup` and these documents keep "Jeeves" as the
+internal name, which costs nothing and avoids a rename that touches every path for no functional gain.
+Two consequences to settle before anything is printed: the name must be spelled **amanuensis** on
+every surface (a-m-a-n-u-e-n-s-i-s), since dictation produces variants; and the valet's own name is a
+separate question from the brand — it currently answers to Beeker, and may keep doing so.
+
+Domain check, 2026-12-04: `amanuensis.com`, `.io`, `.app`, `.dev` and `.ai` all resolve, so the
+single-word domains are taken; `getamanuensis.com` has no A record and may be free. He already owns
+`artifexofabrika.com`, which is the cheaper answer — a product page at a path, not a new domain.
+
 ## Session log
 
 ### 2026-11-30 — Session 5: a backup that can be proved
+
+
 
 
 
