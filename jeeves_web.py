@@ -272,7 +272,10 @@ def _last_seen():
     if hours < 1:
         return ""
     if hours < 20:
-        return "You were last here %d hours ago." % int(hours)
+        whole = int(hours)
+        if whole == 1:
+            return "You were last here an hour ago."
+        return "You were last here %d hours ago." % whole
     days = int(hours // 24)
     if days <= 1:
         return "You were last here yesterday."
@@ -609,7 +612,7 @@ player.preload = "auto";
 // whole of the conversational loop. It is also why the recorder is stopped
 // before the request is sent — he must not be recorded answering himself.
 player.addEventListener("ended", function () {
-  if (listening) { setTimeout(listenOnce, 250); }
+  if (listening && CONTINUOUS) { setTimeout(listenOnce, 250); }
 });
 var audioPrimed = false;
 var voiceWarned = false;
@@ -726,6 +729,7 @@ var emptyStreak = 0;
 // first one's audio: that is the tenth-of-a-second clip that answered "nothing
 // recognised" three times straight after a perfectly good question.
 var busy = false;
+var userStopped = false;
 // No automatic re-listening for now. It fired a recording moments after a reply,
 // and that is where the phantom "nothing recognised" came from. One tap opens
 // the microphone, one tap closes it. Turn this back on only once the tap path
@@ -756,6 +760,8 @@ function listenOnce() {
       return;
     }
     busy = true;
+    listening = true;
+    userStopped = false;
     chunks = [];
     recorder = new MediaRecorder(stream);
     peakRms = 0; speechMs = 0;
@@ -778,6 +784,13 @@ function listenOnce() {
         busy = false;
         state.textContent = "ready";
         send.disabled = false;
+        if (userStopped) {
+          // He pressed stop. That is a decision, not a fault, and reporting it
+          // as "nothing recognised" is how the button came to feel hostile.
+          userStopped = false;
+          stopListening();
+          return;
+        }
         emptyStreak += 1;
         if (listening && emptyStreak < 3 && CONTINUOUS) { setTimeout(listenOnce, 500); }
         else {
@@ -858,6 +871,7 @@ function listenOnce() {
 
 function stopListening() {
   tr("stopListening");
+  if (recorder && recorder.state === "recording") { userStopped = true; }
   busy = false;
   listening = false;
   mic.className = "";
@@ -872,6 +886,10 @@ mic.addEventListener("click", function () {
   // again before speaking.
   tr("tap, listening=" + listening + " busy=" + busy +
      " recorder=" + (recorder ? recorder.state : "none"));
+  // The recorder is the authority, not a flag. When the two disagreed, a tap
+  // that should have closed the microphone did nothing, and the next tap
+  // stopped fifteen seconds of silence and called it a failure.
+  if (recorder && recorder.state === "recording") { stopListening(); return; }
   if (listening) { stopListening(); return; }
   listening = true;
   emptyStreak = 0;
