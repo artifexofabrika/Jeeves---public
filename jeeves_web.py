@@ -992,8 +992,9 @@ def stt():
         _STT["in_flight"] += 1
         _STT["last_used"] = _time.time()
         try:
-            segments, info = model.transcribe(path, language="en", beam_size=1, vad_filter=True)
-            text = " ".join(s.text.strip() for s in segments).strip()
+            segments, info = model.transcribe(path, language="en", beam_size=1, vad_filter=True,
+                                              initial_prompt=VOCAB_PROMPT)
+            text = _fix_vocabulary(" ".join(s.text.strip() for s in segments).strip())
         finally:
             _STT["in_flight"] -= 1
             _STT["last_used"] = _time.time()
@@ -1043,6 +1044,34 @@ WEATHER_WORDS = ("weather", "forecast", "temperature", "how hot", "how cold",
 CALORIE_QUESTIONS = ("how many calories", "total calories", "calories today",
                      "calories for the day", "how many kcal", "calorie total",
                      "how many calories have i", "calories so far")
+
+
+VOCAB_PROMPT = ("Beeker, Amanuensis, Artifexo Fabrika, Jeeves, wellness, protein, calories, "
+                "ketogenic, supplementation, bloodwork, Columbus.")
+VOCAB = ("amanuensis", "beeker", "artifexo", "fabrika")
+
+
+def _fix_vocabulary(text):
+    """Correct the recogniser's spelling of names it has never seen.
+
+    Whisper wrote "Beaker ... aminuensis" for "Beeker ... Amanuensis" on
+    2026-12-05, every time. A nearest-word pass against the handful of names
+    this appliance actually contains fixes those without touching anything else,
+    because an ordinary word is never 78% similar to "amanuensis".
+    """
+    import difflib
+    fixed = []
+    for word in (text or "").split():
+        core = word.strip(".,!?;:\"'")
+        low = core.lower()
+        if len(core) >= 5:
+            best = max(VOCAB, key=lambda v: difflib.SequenceMatcher(None, low, v).ratio())
+            ratio = difflib.SequenceMatcher(None, low, best).ratio()
+            if low != best and ratio >= 0.78:
+                fixed.append(word.replace(core, best.capitalize(), 1))
+                continue
+        fixed.append(word)
+    return " ".join(fixed)
 
 
 def _addressed(text):
