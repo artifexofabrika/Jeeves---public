@@ -448,19 +448,19 @@ HTML_TEMPLATE = """<!DOCTYPE html>
   :root { --bg:#16161a; --panel:#1e1e24; --ink:#e8e6e1; --dim:#8d8a84; --accent:#c0a878; --user:#2b3a55; }
   * { box-sizing:border-box; margin:0; padding:0; }
   html,body { height:100%; }
-  body { background:var(--bg); color:var(--ink); font-family:"Segoe UI",system-ui,-apple-system,sans-serif; font-size:15px; line-height:1.55; display:flex; flex-direction:row; height:100vh; }
-  #rail { flex:0 0 190px; border-right:1px solid #2a2a31; padding:14px 10px; display:flex; flex-direction:column; gap:3px; background:#121216; }
+  body { background:var(--bg); color:var(--ink); font-family:"Segoe UI",system-ui,-apple-system,sans-serif; font-size:15px; line-height:1.55; display:flex; flex-direction:row; height:100vh; overflow:hidden; }
+  #rail { flex:0 0 190px; border-right:1px solid #2a2a31; padding:14px 10px; display:flex; flex-direction:column; gap:3px; background:#121216; overflow-y:auto; }
   #rail .brand { color:var(--accent); font-weight:600; font-size:15px; padding:0 8px 14px; }
   #rail a { color:var(--ink); text-decoration:none; padding:8px 10px; border-radius:8px; font-size:14px; display:flex; align-items:center; gap:9px; }
   #rail a .ic { display:inline-block; width:18px; text-align:center; font-size:15px; opacity:.92; }
   #rail a:hover { background:#20202a; }
   #rail a.active { background:#2c2c34; color:var(--accent); }
   #rail .foot { margin-top:auto; font-size:11px; color:var(--dim); padding:8px; }
-  main { flex:1 1 auto; display:flex; flex-direction:column; min-width:0; height:100vh; }
+  main { flex:1 1 auto; display:flex; flex-direction:column; min-width:0; min-height:0; height:100vh; }
   header { flex:0 0 auto; padding:10px 18px; border-bottom:1px solid #2a2a31; display:flex; align-items:center; gap:10px; }
   header .name { color:var(--accent); font-weight:600; letter-spacing:0.3px; }
   header .state { color:var(--dim); font-size:12px; margin-left:auto; }
-  #log { flex:1 1 auto; overflow-y:auto; padding:18px 18px 8px; }
+  #log { flex:1 1 auto; overflow-y:auto; padding:18px 18px 8px; min-height:0; }
   .wrap { max-width:860px; margin:0 auto; display:flex; flex-direction:column; gap:14px; }
   .m { display:flex; }
   .m.user { justify-content:flex-end; }
@@ -470,7 +470,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
   .m.err .b { background:#3a2224; border:1px solid #6b3538; color:#f0c7c9; }
   form { flex:0 0 auto; border-top:1px solid #2a2a31; padding:12px 18px 16px; background:var(--bg); }
   .row { max-width:860px; margin:0 auto; display:flex; gap:10px; }
-  input[type=text] { flex:1; background:#232329; border:1px solid #33333c; color:var(--ink); border-radius:10px; padding:12px 14px; font-size:15px; font-family:inherit; }
+  input[type=text] { flex:1; min-width:0; background:#232329; border:1px solid #33333c; color:var(--ink); border-radius:10px; padding:12px 14px; font-size:15px; font-family:inherit; }
   input[type=text]:focus { outline:none; border-color:var(--accent); }
   button { background:var(--accent); color:#16161a; border:none; border-radius:10px; padding:0 18px; font-size:15px; font-weight:600; cursor:pointer; }
   button:disabled { opacity:.45; cursor:default; }
@@ -484,6 +484,17 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     #rail a { justify-content: center; padding: 10px 0; font-size: 0; }
     #rail a .ic { font-size: 17px; }
     #rail .brand, #rail .foot { display: none; }
+    /* dvh, not vh: on a phone 100vh is the height the page would have with
+       the toolbar hidden, which pushed the composer behind it. */
+    body, main { height: 100dvh; }
+    header { padding: 8px 12px; }
+    #log { padding: 12px 10px 6px; }
+    form { padding: 8px 10px 12px; }
+    .row { gap: 6px; }
+    #spk { padding: 3px 6px; margin-left: 0; }
+    #mic { padding: 0 9px; }
+    #send { padding: 0 12px; }
+    input[type=text] { padding: 10px 12px; }
   }
   #spk.on { border-color:#4f7a4a; color:#a8d49a; background:#1d2a1d; }
   #spk.off { border-color:#8a3b36; color:#e0877f; background:#2a1f20; }
@@ -502,7 +513,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 </div></div>
 <form id="f">
   <div class="row">
-    <input type="text" id="q" autocomplete="off" autofocus placeholder="Speak to Jeeves...">
+    <input type="text" id="q" autocomplete="off" placeholder="Speak to Jeeves...">
     <button type="button" id="spk" title="Speak replies">&#128266;</button>
     <button type="button" id="mic" title="Speak to Jeeves">&#127908;</button>
     <button type="submit" id="send">Send</button>
@@ -721,6 +732,7 @@ function listenOnce() {
     return;
   }
   if (recorder && recorder.state === "recording") return;
+  if (q.blur) { q.blur(); }
   navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
     chunks = [];
     recorder = new MediaRecorder(stream);
@@ -1017,12 +1029,14 @@ def stt():
     # frames in it. Answering 500 to that made the page treat a quiet moment
     # as a broken server and start listening again, over and over. An empty
     # transcript is the truthful answer.
-    if os.path.getsize(path) < 1200:
+    size = os.path.getsize(path)
+    if size < 1200:
+        print("STT: clip carried no audio, %d bytes" % size, flush=True)
         try:
             os.unlink(path)
         except OSError:
             pass
-        return jsonify({"text": "", "seconds": 0.0})
+        return jsonify({"text": "", "seconds": 0.0, "bytes": size})
     try:
         import time as _time
         model = _stt_model()
@@ -1035,7 +1049,9 @@ def stt():
         finally:
             _STT["in_flight"] -= 1
             _STT["last_used"] = _time.time()
-        return jsonify({"text": text, "seconds": round(info.duration, 1)})
+        print("STT: %d bytes, %.1f s of audio, %d characters out"
+              % (size, info.duration, len(text)), flush=True)
+        return jsonify({"text": text, "seconds": round(info.duration, 1), "bytes": size})
     except Exception as exc:  # noqa: BLE001
         print("STT: clip rejected, %s: %s" % (type(exc).__name__, exc), flush=True)
         return jsonify({"text": "", "seconds": 0.0, "error": type(exc).__name__})
