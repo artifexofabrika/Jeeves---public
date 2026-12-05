@@ -377,6 +377,7 @@ def _require_login():
     if request.path in ("/login", "/favicon.png", "/favicon.ico", "/manifest.webmanifest",
                         "/sw.js", "/icon-192.png", "/icon-512.png",
                         "/icon-maskable-192.png", "/icon-maskable-512.png",
+                        "/app.css", "/app.js",
                         "/rootca.pem", "/rootca.crt"):
         return None
     if session.get("ok"):
@@ -434,538 +435,34 @@ def get_lake_last_search(query="good service"):
     except Exception as e:
         return f"Lake error: {e}"
 
-HTML_TEMPLATE = """<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Jeeves</title>
-<link rel="icon" type="image/png" href="/favicon.png">
-<meta name="theme-color" content="#16161a">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black">
-<meta name="apple-mobile-web-app-title" content="Jeeves">
-<link rel="apple-touch-icon" href="/icon-192.png">
-<link rel="manifest" href="/manifest.webmanifest">
-<style>
-  :root { --bg:#16161a; --panel:#1e1e24; --ink:#e8e6e1; --dim:#8d8a84; --accent:#c0a878; --user:#2b3a55; }
-  * { box-sizing:border-box; margin:0; padding:0; }
-  html,body { height:100%; }
-  body { background:var(--bg); color:var(--ink); font-family:"Segoe UI",system-ui,-apple-system,sans-serif; font-size:15px; line-height:1.55; display:flex; flex-direction:row; height:100vh; }
-  #rail { flex:0 0 190px; border-right:1px solid #2a2a31; padding:14px 10px; display:flex; flex-direction:column; gap:3px; background:#121216; overflow-y:auto; }
-  #rail .brand { color:var(--accent); font-weight:600; font-size:15px; padding:0 8px 14px; }
-  #rail a { color:var(--ink); text-decoration:none; padding:8px 10px; border-radius:8px; font-size:14px; display:flex; align-items:center; gap:9px; }
-  #rail a .ic { display:inline-block; width:18px; text-align:center; font-size:15px; opacity:.92; }
-  #rail a:hover { background:#20202a; }
-  #rail a.active { background:#2c2c34; color:var(--accent); }
-  #rail .foot { margin-top:auto; font-size:11px; color:var(--dim); padding:8px; }
-  main { flex:1 1 auto; display:flex; flex-direction:column; min-width:0; min-height:0; height:100vh; }
-  header { flex:0 0 auto; padding:10px 18px; border-bottom:1px solid #2a2a31; display:flex; align-items:center; gap:10px; }
-  header .name { color:var(--accent); font-weight:600; letter-spacing:0.3px; }
-  header .state { color:var(--dim); font-size:12px; margin-left:auto; }
-  #log { flex:1 1 auto; overflow-y:auto; padding:18px 18px 8px; min-height:0; }
-  .wrap { max-width:860px; margin:0 auto; display:flex; flex-direction:column; gap:14px; }
-  .m { display:flex; }
-  .m.user { justify-content:flex-end; }
-  .b { max-width:80%; padding:10px 14px; border-radius:12px; white-space:pre-wrap; word-wrap:break-word; }
-  .m.jeeves .b { background:var(--panel); border:1px solid #2c2c34; }
-  .m.user .b { background:var(--user); border:1px solid #35496b; }
-  .m.err .b { background:#3a2224; border:1px solid #6b3538; color:#f0c7c9; }
-  form { flex:0 0 auto; border-top:1px solid #2a2a31; padding:12px 18px 16px; background:var(--bg); }
-  .row { max-width:860px; margin:0 auto; display:flex; gap:10px; }
-  input[type=text] { flex:1; min-width:0; background:#232329; border:1px solid #33333c; color:var(--ink); border-radius:10px; padding:12px 14px; font-size:15px; font-family:inherit; }
-  input[type=text]:focus { outline:none; border-color:var(--accent); }
-  button { background:var(--accent); color:#16161a; border:none; border-radius:10px; padding:0 18px; font-size:15px; font-weight:600; cursor:pointer; }
-  button:disabled { opacity:.45; cursor:default; }
-  #spk { background:transparent; border:1px solid #33333c; color:var(--ink); padding:3px 9px; font-size:15px; font-weight:400; border-radius:8px; cursor:pointer; margin-left:10px; }
-  #cfg { background:transparent; border:1px solid #33333c; color:var(--ink); padding:3px 9px; font-size:15px; text-decoration:none; border-radius:8px; margin-left:6px; }
-  /* On a phone the 190px rail eats half the screen, so it becomes an icon strip
-     and the chat keeps its width. The gear in the header is the guaranteed way
-     to reach Settings when the rail is scrolled or narrow. */
-  @media (max-width: 700px) {
-    #rail { flex: 0 0 56px; padding: 10px 4px; }
-    #rail a { justify-content: center; padding: 10px 0; font-size: 0; }
-    #rail a .ic { font-size: 17px; }
-    #rail .brand, #rail .foot { display: none; }
-    header { padding: 8px 12px; }
-    #log { padding: 12px 10px 6px; }
-    form { padding: 8px 10px 12px; }
-    .row { gap: 6px; }
-    #spk { padding: 3px 6px; margin-left: 0; }
-    #mic { padding: 0 9px; }
-    #send { padding: 0 12px; }
-    input[type=text] { padding: 10px 12px; }
-  }
-  #spk.on { border-color:#4f7a4a; color:#a8d49a; background:#1d2a1d; }
-  #spk.off { border-color:#8a3b36; color:#e0877f; background:#2a1f20; }
-  #mic { background:transparent; border:1px solid #33333c; color:var(--ink); padding:0 12px; font-size:18px; font-weight:400; border-radius:8px; cursor:pointer; }
-  #mic.live { border-color:#c0564f; color:#f0c7c9; background:#2a1f20; }
-</style>
-</head>
-<body>
-<nav id="rail">
-<!--NAV-->
-</nav>
-<main>
-<header><span class="name">Jeeves</span><a id="cfg" href="/settings" title="Settings">&#9881;</a><span class="state" id="state">ready</span></header>
-<div id="log"><div class="wrap" id="wrap">
-  <div class="m jeeves"><div class="b">Good day, sir.</div></div>
-</div></div>
-<form id="f">
-  <div class="row">
-    <input type="text" id="q" autocomplete="off" placeholder="Speak to Jeeves...">
-    <button type="button" id="spk" title="Speak replies">&#128266;</button>
-    <button type="button" id="mic" title="Speak to Jeeves">&#127908;</button>
-    <button type="submit" id="send">Send</button>
-  </div>
-</form>
-<script>
-var log = document.getElementById("log");
-var wrap = document.getElementById("wrap");
-var q = document.getElementById("q");
-var send = document.getElementById("send");
-var state = document.getElementById("state");
-var spk = document.getElementById("spk");
-var speakOn = true;
-try {
-  var saved = localStorage.getItem("jeeves_speak");
-  if (saved === "0") { speakOn = false; }
-} catch (e) {}
+_PAGE = {}
 
-// Both the icon and the colour have to say which state it is in. A speaker
-// that is merely dimmed reads as broken rather than muted, especially at the
-// size this sits on a phone. Built from code points rather than JS unicode
-// escapes: this text lives inside a Python string, which reads a surrogate
-// escape as a lone surrogate and then cannot encode the page at all.
-function renderSpeaker() {
-  spk.textContent = speakOn ? String.fromCodePoint(0x1F50A) : String.fromCodePoint(0x1F507);
-  spk.title = speakOn ? "Voice replies on - tap to silence"
-                      : "Voice replies off - tap to hear them";
-  spk.className = speakOn ? "on" : "off";
-}
-renderSpeaker();
 
-// Install to the home screen. The service worker caches nothing; it is here
-// only because a browser will not offer to install a site without one.
-if ("serviceWorker" in navigator) {
-  navigator.serviceWorker.register("/sw.js").catch(function () {});
-}
-var voice = null;
+def page_template():
+    """The chat page, read from static/app.html.
 
-function pickVoice() {
-  if (!window.speechSynthesis) return null;
-  var vs = window.speechSynthesis.getVoices() || [];
-  if (!vs.length) return null;
-  // Only voices the operating system synthesises locally. Several browser
-  // voices (Google's, Edge's "natural" set) render in the cloud, which would
-  // send the text being spoken — health records included — off the machine.
-  var locals = vs.filter(function (v) { return v.localService; });
-  var pool = locals.length ? locals : vs;
-  var prefs = [/Google UK English Male/i, /Google UK English Female/i,
-               /Microsoft (Ryan|George|Sonia|Libby|Thomas)/i,
-               /en[-_]GB/i, /British/i];
-  for (var i = 0; i < prefs.length; i++) {
-    for (var j = 0; j < pool.length; j++) {
-      if (prefs[i].test(pool[j].name) || prefs[i].test(pool[j].lang)) return pool[j];
-    }
-  }
-  for (var k = 0; k < pool.length; k++) if (/^en/i.test(pool[k].lang)) return pool[k];
-  return pool[0];
-}
+    It used to be a literal in this file: markup, styles and the whole of the
+    interface script, inside a Python string, where no linter could see it and no
+    test could reach it. Every speech fault of 2026-12-05 lived in that block.
+    Read once, and reloaded only when the file changes on disk.
+    """
+    here = os.path.dirname(os.path.abspath(__file__))
+    path = os.path.join(here, "static", "app.html")
+    try:
+        stamp = os.path.getmtime(path)
+    except OSError:
+        return ""
+    if _PAGE.get("stamp") != stamp:
+        with open(path, encoding="utf-8") as f:
+            _PAGE["html"] = f.read()
+        _PAGE["stamp"] = stamp
+    return _PAGE.get("html", "")
 
-if (window.speechSynthesis) {
-  voice = pickVoice();
-  window.speechSynthesis.onvoiceschanged = function () { voice = pickVoice(); };
-}
 
-spk.addEventListener("click", function () {
-  speakOn = !speakOn;
-  renderSpeaker();
-  try { localStorage.setItem("jeeves_speak", speakOn ? "1" : "0"); } catch (e) {}
-  if (!speakOn) {
-    // Stop whatever is speaking right now: the Audio element for Piper and
-    // the browser engine as fallback. Cancelling only speechSynthesis left the
-    // Piper audio playing, which is why muting appeared to do nothing.
-    if (player) { try { player.pause(); player.currentTime = 0; } catch (e) {} }
-    if (window.speechSynthesis) window.speechSynthesis.cancel();
-  }
-});
+def page_asset(name, mimetype):
+    here = os.path.dirname(os.path.abspath(__file__))
+    return send_file(os.path.join(here, "static", name), mimetype=mimetype)
 
-function browserSay(text) {
-  if (!window.speechSynthesis || !text) return;
-  window.speechSynthesis.cancel();
-  var u = new SpeechSynthesisUtterance(text);
-  u.voice = voice || pickVoice();
-  u.rate = 0.94;
-  u.pitch = 0.95;
-  window.speechSynthesis.speak(u);
-}
-
-// One audio element for the life of the page. A reply is spoken after an
-// await, by which time the tap that started it is long past, and a browser
-// treats a *new* element as un-permitted and refuses to play it — which is why
-// only the first reply ever spoke. Reusing one element, primed inside a real
-// gesture, is what keeps the second reply and the twentieth audible.
-var player = new Audio();
-player.preload = "auto";
-// When the reply finishes speaking, open the microphone again: that is the
-// whole of the conversational loop. It is also why the recorder is stopped
-// before the request is sent — he must not be recorded answering himself.
-player.addEventListener("ended", function () {
-  if (listening && CONTINUOUS) { setTimeout(listenOnce, 250); }
-});
-var audioPrimed = false;
-var voiceWarned = false;
-
-function primeAudio() {
-  if (audioPrimed) return;
-  audioPrimed = true;
-  try {
-    player.src = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAgD4AAAB9AAACABAAZGF0YQAAAAA=";
-    var p = player.play();
-    if (p && p.then) { p.then(function () { player.pause(); }).catch(function () {}); }
-  } catch (e) {}
-}
-
-function sayFallback(text) {
-  browserSay(text);
-  if (listening && CONTINUOUS) { setTimeout(listenOnce, 900); }
-  if (!voiceWarned) {
-    voiceWarned = true;
-    add("err", "This browser blocked the spoken reply. Tap Send or the microphone " +
-               "once, and the next reply will speak.");
-  }
-}
-
-function say(text) {
-  if (!speakOn || !text) return;
-  // Piper on the board first: real voice, no cloud. The browser engine is a
-  // fallback only, for the case where the endpoint is unavailable.
-  try {
-    player.pause();
-    player.src = "/tts?text=" + encodeURIComponent(text.slice(0, 900));
-    var p = player.play();
-    if (p && p.catch) { p.catch(function () { sayFallback(text); }); }
-  } catch (e) {
-    sayFallback(text);
-  }
-}
-
-function add(cls, text) {
-  var m = document.createElement("div");
-  m.className = "m " + cls;
-  var b = document.createElement("div");
-  b.className = "b";
-  b.textContent = text;
-  m.appendChild(b);
-  wrap.appendChild(m);
-  log.scrollTop = log.scrollHeight;
-  return b;
-}
-
-var mic = document.getElementById("mic");
-var recorder = null;
-var chunks = [];
-var watcher = null;
-var AUTOSEND = true;      // one tap: you speak, you pause, it stops and sends
-var SILENCE_MS = 1400;    // a pause this long ends the recording. 2500 was a deliberate
-                          // wait for a slow speaker, and it read as the machine thinking
-                          // for two and a half seconds before it had even heard him.
-                          // 1100 cut him off mid-thought; 1400 is the compromise.
-var SPEECH_RMS = 0.006;   // above this is voice, below is room; lowered after silence was misread
-var peakRms = 0;          // loudest moment of this recording, for the diagnostic
-var speechMs = 0;         // how much of it was above the threshold
-
-function stopWatcher() {
-  if (watcher) {
-    clearInterval(watcher.timer);
-    try { watcher.ctx.close(); } catch (e) {}
-    watcher = null;
-  }
-}
-
-// End the recording when he stops talking, so the button is pressed once.
-// It never fires before something has been said, so a stray tap simply cancels.
-function watchSilence(stream) {
-  var Ctx = window.AudioContext || window.webkitAudioContext;
-  if (!Ctx) return;
-  var ctx = new Ctx();
-  var analyser = ctx.createAnalyser();
-  analyser.fftSize = 2048;
-  ctx.createMediaStreamSource(stream).connect(analyser);
-  if (ctx.resume) { ctx.resume(); }
-  var buf = new Float32Array(analyser.fftSize);
-  var spoke = false, quietSince = 0;
-  watcher = {
-    ctx: ctx,
-    timer: setInterval(function () {
-      if (!recorder || recorder.state !== "recording") { stopWatcher(); return; }
-      analyser.getFloatTimeDomainData(buf);
-      var sum = 0;
-      for (var i = 0; i < buf.length; i++) { sum += buf[i] * buf[i]; }
-      var rms = Math.sqrt(sum / buf.length);
-      if (rms > peakRms) { peakRms = rms; }
-      // Show the level while it listens. Without this, a microphone delivering
-      // silence and a microphone working perfectly look identical from outside.
-      var bars = Math.min(7, Math.floor(rms * 900));
-      state.textContent = "listening " +
-        String.fromCharCode(0x2581 + bars).repeat(4);
-      if (rms >= SPEECH_RMS) { spoke = true; speechMs += 100; quietSince = 0; return; }
-      if (!spoke) { return; }
-      if (!quietSince) { quietSince = Date.now(); return; }
-      if (Date.now() - quietSince >= SILENCE_MS) {
-        state.textContent = "transcribing...";
-        recorder.stop();
-      }
-    }, 100)
-  };
-}
-
-// Conversation mode. One tap opens the microphone; it then cycles on its own:
-// listen, end after three seconds of quiet, transcribe, send, speak, listen
-// again. The recorder is stopped before the request goes out, so the reply is
-// never recorded, and one more tap closes the microphone for good.
-var listening = false;
-var emptyStreak = 0;
-// Two recordings must never be open at once. The auto-restart after a reply,
-// and the retry after an empty one, could both fire, and the second wiped the
-// first one's audio: that is the tenth-of-a-second clip that answered "nothing
-// recognised" three times straight after a perfectly good question.
-var busy = false;
-var userStopped = false;
-// No automatic re-listening for now. It fired a recording moments after a reply,
-// and that is where the phantom "nothing recognised" came from. One tap opens
-// the microphone, one tap closes it. Turn this back on only once the tap path
-// has been proved on the phone.
-var CONTINUOUS = false;
-// What the microphone actually did, sent with the audio so the board can report
-// it. Reading this from the outside has cost two evenings.
-var traceLog = [];
-function tr(msg) {
-  traceLog.push(Math.round(performance.now()) + "ms " + msg);
-}
-
-function listenOnce() {
-  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-    add("err", "This browser will not offer a microphone on an untrusted certificate.");
-    listening = false;
-    return;
-  }
-  tr("listenOnce, busy=" + busy);
-  if (busy) { tr("dropped: busy"); return; }
-  if (recorder && recorder.state === "recording") { tr("dropped: already recording"); return; }
-  if (q.blur) { q.blur(); }
-  navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
-    tr("microphone granted");
-    if (busy) {
-      stream.getTracks().forEach(function (t) { t.stop(); });
-      tr("dropped after grant: busy");
-      return;
-    }
-    busy = true;
-    listening = true;
-    userStopped = false;
-    chunks = [];
-    recorder = new MediaRecorder(stream);
-    peakRms = 0; speechMs = 0;
-    recorder.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
-    recorder.onstop = function () {
-      stopWatcher();
-      stream.getTracks().forEach(function (t) { t.stop(); });
-      mic.className = "";
-      var blob = new Blob(chunks, { type: recorder.mimeType || "audio/webm" });
-      tr("stopped, blob=" + blob.size + "B peak=" + peakRms.toFixed(3) +
-         " speech=" + speechMs + "ms chunks=" + chunks.length);
-      // A press with no sound in it still produces a container, just an empty
-      // one. Posting that costs a round trip and the empty answer reads as a
-      // failure, which is what made the microphone look as though it had
-      // "freaked out" right after it had answered perfectly well.
-      // A third of a second of audio is not a sentence, it is a recorder
-      // opening and closing with nothing in between. Posting those three times
-      // is what made the microphone look broken when it was working perfectly.
-      if (blob.size < 3000) {
-        busy = false;
-        state.textContent = "ready";
-        send.disabled = false;
-        if (userStopped) {
-          // He pressed stop. That is a decision, not a fault, and reporting it
-          // as "nothing recognised" is how the button came to feel hostile.
-          userStopped = false;
-          stopListening();
-          return;
-        }
-        emptyStreak += 1;
-        if (listening && emptyStreak < 3 && CONTINUOUS) { setTimeout(listenOnce, 500); }
-        else {
-          stopListening();
-          add("err", "Nothing reached the microphone, sir. Peak level " +
-              peakRms.toFixed(3) + ". If that is zero, it is permission or a muted input.");
-        }
-        return;
-      }
-      var fd = new FormData();
-      fd.append("audio", blob, "speech.webm");
-      fd.append("trace", traceLog.join(" | "));
-      state.textContent = "transcribing...";
-      send.disabled = true;
-      fetch("/stt", { method: "POST", body: fd })
-        .then(function (r) {
-          if (!r.ok) { throw new Error(r.status === 401 ? "session expired" : "server said " + r.status); }
-          return r.json();
-        })
-        .then(function (d) {
-          busy = false;
-          state.textContent = "ready";
-          send.disabled = false;
-          if (d.text) {
-            emptyStreak = 0;
-            q.value = d.text;
-            if (AUTOSEND) {
-              // Straight into the send path. Whether the box happens to hold
-              // focus is not something a transcript should depend on.
-              sendText(d.text, true);
-            } else { /* leave the keyboard closed; he can tap the box */ }
-          } else {
-            emptyStreak += 1;
-            if (listening && emptyStreak < 3 && CONTINUOUS) {
-              add("err", "Nothing recognised" + (d.error ? ": " + d.error : "") + " - listening again.");
-              setTimeout(listenOnce, 800);
-            } else if (listening) {
-              stopListening();
-              add("err", "Nothing recognised" + (d.error ? ": " + d.error : "") +
-                  ". Peak level " + peakRms.toFixed(3) + ", " + speechMs + " ms of speech.");
-            } else {
-              add("err", "Nothing recognised" + (d.error ? ": " + d.error : "") +
-                  ". Peak level " + peakRms.toFixed(3) + ", " + speechMs +
-                  " ms of speech" + (peakRms < 0.004 ? " - the microphone is delivering silence, so check its permission." : " - try again, a little closer."));
-            }
-          }
-        })
-        .catch(function (err) {
-          busy = false;
-          state.textContent = "ready";
-          send.disabled = false;
-          if (String(err).indexOf("session expired") >= 0) {
-            listening = false;
-            mic.className = "";
-            add("err", "Your session has expired, sir. Reload the page and sign in again.");
-          } else {
-            emptyStreak += 1;
-            add("err", "Transcription failed: " + err);
-            if (listening && emptyStreak < 3 && CONTINUOUS) {
-              setTimeout(listenOnce, 1500);
-            } else if (listening) {
-              stopListening();
-            }
-          }
-        });
-    };
-    recorder.start();
-    tr("recorder started, state=" + recorder.state);
-    mic.className = "live";
-    state.textContent = "listening...";
-    watchSilence(stream);
-  }).catch(function (err) {
-    listening = false;
-    mic.className = "";
-    add("err", "Microphone unavailable: " + err.message);
-  });
-}
-
-function stopListening() {
-  tr("stopListening");
-  if (recorder && recorder.state === "recording") { userStopped = true; }
-  busy = false;
-  listening = false;
-  mic.className = "";
-  state.textContent = "ready";
-  if (recorder && recorder.state === "recording") { try { recorder.stop(); } catch (e) {} }
-}
-
-mic.addEventListener("click", function () {
-  primeAudio();
-  // Tapping a button beside the box takes focus away and drops the keyboard.
-  // Take it back inside the same gesture so he does not have to tap the box
-  // again before speaking.
-  tr("tap, listening=" + listening + " busy=" + busy +
-     " recorder=" + (recorder ? recorder.state : "none"));
-  // The recorder is the authority, not a flag. When the two disagreed, a tap
-  // that should have closed the microphone did nothing, and the next tap
-  // stopped fifteen seconds of silence and called it a failure.
-  if (recorder && recorder.state === "recording") { stopListening(); return; }
-  if (listening) { stopListening(); return; }
-  listening = true;
-  emptyStreak = 0;
-  listenOnce();
-});
-
-// Restore the conversation from the board, so a reload is not amnesia.
-fetch("/history?limit=100").then(function (r) { return r.json(); }).then(function (list) {
-  if (!list || !list.length) return;
-  wrap.innerHTML = "";
-  list.forEach(function (m) { add(m.r === "user" ? "user" : "jeeves", m.x); });
-}).catch(function () {});
-
-function sendText(raw, isVoice) {
-  var text = (raw || "").trim();
-  if (!text) return;
-  primeAudio();
-  q.value = "";
-  var userBubble = add("user", text);
-  try { player.pause(); player.currentTime = 0; } catch (e) {}
-  if (window.speechSynthesis) window.speechSynthesis.cancel();
-  send.disabled = true;
-  state.textContent = "thinking...";
-  var pending = add("jeeves", "...");
-  fetch("/chat", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ message: text, voice: !!isVoice })
-  }).then(function (r) {
-    if (!r.ok) { throw new Error(r.status === 401 ? "session expired" : "server said " + r.status); }
-    return r.json();
-  })
-    .then(function (d) {
-      if (d.ignored) {
-        // He was not being spoken to: take the exchange off the screen and keep
-        // listening, so a remark meant for someone else leaves no trace.
-        try { userBubble.parentElement.remove(); } catch (e) {}
-        try { pending.parentElement.remove(); } catch (e) {}
-        return;
-      }
-      pending.textContent = d.reply || "(no reply)";
-      say(d.reply);
-    })
-    .catch(function (err) {
-      if (String(err).indexOf("session expired") >= 0) {
-        pending.textContent = "Your session has expired, sir. Reload the page and sign in again.";
-        pending.parentElement.className = "m err";
-      } else {
-        pending.textContent = "Connection error: " + err;
-        pending.parentElement.className = "m err";
-      }
-    })
-    .finally(function () {
-      send.disabled = false;
-      state.textContent = "ready";
-      q.focus();
-      log.scrollTop = log.scrollHeight;
-      // Speaking off: nothing will fire "ended", so reopen the microphone here.
-      if (listening && !speakOn && CONTINUOUS) { setTimeout(listenOnce, 700); }
-      // One turn, one press. Leaving listening true made the next tap a "stop"
-      // instead of a "start", which read as the microphone dying instantly.
-      if (!CONTINUOUS) { listening = false; mic.className = ""; }
-    });
-}
-
-document.getElementById("f").addEventListener("submit", function (e) {
-  e.preventDefault();
-  sendText(q.value, false);
-});
-</script>
-</main>
-</body>
-</html>"""
 
 @app.route('/')
 def index():
@@ -986,7 +483,7 @@ def index():
         cls = ' class="active"' if request.path == path else ""
         nav.append(f'<a href="{path}"{cls}><span class="ic">{icon}</span>{label}</a>')
     nav.append('<div class="foot">local only</div>')
-    html = HTML_TEMPLATE.replace("<!--NAV-->", "\n".join(nav))
+    html = page_template().replace("<!--NAV-->", "\n".join(nav))
     html = html.replace('<span class="name">Jeeves</span>', f'<span class="name">{name}</span>')
     html = html.replace("<title>Jeeves</title>", f"<title>{name}</title>")
     html = html.replace('placeholder="Speak to Jeeves..."',
@@ -1474,6 +971,16 @@ def service_worker():
             "self.addEventListener('activate', function (e) { e.waitUntil(self.clients.claim()); });\n"
             "self.addEventListener('fetch', function (e) { e.respondWith(fetch(e.request)); });\n")
     return Response(body, mimetype="application/javascript")
+
+
+@app.route('/app.css')
+def app_css():
+    return page_asset('app.css', 'text/css')
+
+
+@app.route('/app.js')
+def app_js():
+    return page_asset('app.js', 'application/javascript')
 
 
 @app.route('/icon-192.png')
