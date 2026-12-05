@@ -1033,6 +1033,46 @@ WEATHER_WORDS = ("weather", "forecast", "temperature", "how hot", "how cold",
                  "chance of rain", "will it rain", "will it snow", "humidity")
 
 
+CALORIE_QUESTIONS = ("how many calories", "total calories", "calories today",
+                     "calories for the day", "how many kcal", "calorie total",
+                     "how many calories have i", "calories so far")
+
+
+def _calorie_answer():
+    """Sum the calories he actually stated, and nothing else.
+
+    The 3B answered "2,915 calories" for a day of four eggs, two ounces of
+    cheese, a smoothie and two cups of bean soup — roughly a thousand too high,
+    and then could not explain the figure. Arithmetic over his own words is
+    deterministic work, so it does not go near the model. An item logged without
+    a calorie figure is named as uncounted rather than estimated.
+    """
+    import modules.wellness.module as wellness
+    today = datetime.datetime.now().strftime("%Y-%m-%d")
+    entries = [e for e in (wellness.recent_entries(80) or []) if e and e.startswith(today)]
+    if not entries:
+        return "I have nothing logged today, sir, so there is no total to give."
+    stated, uncounted = [], []
+    for entry in entries:
+        body = entry.split(": ", 1)[-1]
+        found = re.findall(r"(\d{2,4})\s*(?:calories|cal|kcal)", body, flags=re.I)
+        if found:
+            stated.extend(int(n) for n in found)
+        else:
+            uncounted.append(body[:120])
+    if not stated:
+        return ("Nothing you have told me today carries a calorie figure, sir, so I cannot give "
+                "you a total. I will not estimate one.")
+    total = sum(stated)
+    work = " + ".join(str(n) for n in stated)
+    reply = "From your own words today: %d calories (%s)." % (total, work)
+    if uncounted:
+        reply += (" %d item%s logged without a calorie figure and therefore not counted: %s."
+                  % (len(uncounted), "" if len(uncounted) == 1 else "s",
+                     "; ".join(uncounted[:3])))
+    return reply + " I will not estimate the rest."
+
+
 def _weather_place(text):
     """The place out of a weather question, or empty."""
     t = re.sub(r"\b(what|whats|what's|is|are|will|the|be|going|to|today|tonight|tomorrow|"
@@ -1268,6 +1308,10 @@ def chat():
     if user_msg.strip().lower() == "/memory-status":
         msg = lake_utils.memory_status()
         return jsonify({'reply': msg})
+
+    # ---- Answers that are arithmetic, not judgement ---------------------
+    if any(q in lower_msg for q in CALORIE_QUESTIONS):
+        return jsonify({'reply': _calorie_answer()})
 
     # ---- Let loaded modules claim the message first --------------------
     for _mod in MODULES:

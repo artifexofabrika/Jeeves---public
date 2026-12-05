@@ -18,9 +18,9 @@ import threading
 from modules import Module
 
 PATH = os.path.expanduser("~/.jeeves/memory.json")
-KEEP = 8                # recent statements held
+KEEP = 4                # recent statements held; eight cost a second of prefill
 MAX_LINE = 220          # characters per statement
-MAX_INJECT = 900        # characters offered to the prompt
+MAX_INJECT = 600        # characters offered to the prompt; was 900, which cost ~75 tokens a turn
 
 _lock = threading.Lock()
 
