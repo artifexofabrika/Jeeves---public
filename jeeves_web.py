@@ -721,6 +721,11 @@ function watchSilence(stream) {
 // never recorded, and one more tap closes the microphone for good.
 var listening = false;
 var emptyStreak = 0;
+// Two recordings must never be open at once. The auto-restart after a reply,
+// and the retry after an empty one, could both fire, and the second wiped the
+// first one's audio: that is the tenth-of-a-second clip that answered "nothing
+// recognised" three times straight after a perfectly good question.
+var busy = false;
 
 function listenOnce() {
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
@@ -728,9 +733,15 @@ function listenOnce() {
     listening = false;
     return;
   }
+  if (busy) return;
   if (recorder && recorder.state === "recording") return;
   if (q.blur) { q.blur(); }
   navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
+    if (busy) {
+      stream.getTracks().forEach(function (t) { t.stop(); });
+      return;
+    }
+    busy = true;
     chunks = [];
     recorder = new MediaRecorder(stream);
     peakRms = 0; speechMs = 0;
@@ -744,14 +755,19 @@ function listenOnce() {
       // one. Posting that costs a round trip and the empty answer reads as a
       // failure, which is what made the microphone look as though it had
       // "freaked out" right after it had answered perfectly well.
-      if (blob.size < 1200) {
+      // A third of a second of audio is not a sentence, it is a recorder
+      // opening and closing with nothing in between. Posting those three times
+      // is what made the microphone look broken when it was working perfectly.
+      if (blob.size < 3000) {
+        busy = false;
         state.textContent = "ready";
         send.disabled = false;
         emptyStreak += 1;
         if (listening && emptyStreak < 3) { setTimeout(listenOnce, 500); }
         else {
           stopListening();
-          add("err", "I heard nothing that time, sir.");
+          add("err", "Nothing reached the microphone, sir. Peak level " +
+              peakRms.toFixed(3) + ". If that is zero, it is permission or a muted input.");
         }
         return;
       }
@@ -765,6 +781,7 @@ function listenOnce() {
           return r.json();
         })
         .then(function (d) {
+          busy = false;
           state.textContent = "ready";
           send.disabled = false;
           if (d.text) {
@@ -791,6 +808,7 @@ function listenOnce() {
           }
         })
         .catch(function (err) {
+          busy = false;
           state.textContent = "ready";
           send.disabled = false;
           if (String(err).indexOf("session expired") >= 0) {
@@ -821,6 +839,7 @@ function listenOnce() {
 }
 
 function stopListening() {
+  busy = false;
   listening = false;
   mic.className = "";
   state.textContent = "ready";
