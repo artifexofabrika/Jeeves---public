@@ -242,9 +242,18 @@ public port, and its substrate decision still waits on one fact: whether the ISP
 or CGNAT (M12). PWA before VPN because the PWA is useful inside the house and the VPN is not useful at
 all until the tunnel question is answered.
 
+**2026-12-04 — Renaming is deferred and will be done once.** The product name is likely to become
+Amanuensis, and the valet's own name is already "Beeker", but nothing is renamed now: repository,
+paths, service names and documents keep "Jeeves" until the appliance is finished, and then the change
+happens in one pass rather than in the middle of a working system. Practical consequence noted for
+later: settle the name before anything goes to a printer, because the wordmark appears on the cards
+and on the site.
+
 ## Session log
 
 ### 2026-11-30 — Session 5: a backup that can be proved
+
+
 
 
 
