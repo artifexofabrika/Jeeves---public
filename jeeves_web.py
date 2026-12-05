@@ -448,7 +448,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
   :root { --bg:#16161a; --panel:#1e1e24; --ink:#e8e6e1; --dim:#8d8a84; --accent:#c0a878; --user:#2b3a55; }
   * { box-sizing:border-box; margin:0; padding:0; }
   html,body { height:100%; }
-  body { background:var(--bg); color:var(--ink); font-family:"Segoe UI",system-ui,-apple-system,sans-serif; font-size:15px; line-height:1.55; display:flex; flex-direction:row; height:100vh; overflow:hidden; }
+  body { background:var(--bg); color:var(--ink); font-family:"Segoe UI",system-ui,-apple-system,sans-serif; font-size:15px; line-height:1.55; display:flex; flex-direction:row; height:100vh; }
   #rail { flex:0 0 190px; border-right:1px solid #2a2a31; padding:14px 10px; display:flex; flex-direction:column; gap:3px; background:#121216; overflow-y:auto; }
   #rail .brand { color:var(--accent); font-weight:600; font-size:15px; padding:0 8px 14px; }
   #rail a { color:var(--ink); text-decoration:none; padding:8px 10px; border-radius:8px; font-size:14px; display:flex; align-items:center; gap:9px; }
@@ -484,9 +484,6 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     #rail a { justify-content: center; padding: 10px 0; font-size: 0; }
     #rail a .ic { font-size: 17px; }
     #rail .brand, #rail .foot { display: none; }
-    /* dvh, not vh: on a phone 100vh is the height the page would have with
-       the toolbar hidden, which pushed the composer behind it. */
-    body, main { height: 100dvh; }
     header { padding: 8px 12px; }
     #log { padding: 12px 10px 6px; }
     form { padding: 8px 10px 12px; }
@@ -1614,12 +1611,45 @@ def chat():
         )})
 
     # ---- Wellness logging ----
-    if 'add to wellness' in lower_msg:
+    # He wants to be able to say it his own way, and to be told plainly that it
+    # went in, what went in, and how the day now stands. "Logged, sir" plus his
+    # own sentence back told him nothing he did not already know.
+    _add_phrases = ("add to wellness", "add to my health", "add this to my health",
+                    "log this to my health", "log to my health", "put this in my health",
+                    "note this in my health")
+    if any(p in lower_msg for p in _add_phrases):
         import datetime
-        timestamp = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
-        full_entry = f"{timestamp}: {user_msg}"
-        lake_utils.store_wellness_entry(full_entry)
-        return jsonify({'reply': f"Logged, sir: {user_msg}"})
+        import re as _re
+        now = datetime.datetime.now()
+        stamp = now.strftime("%Y-%m-%d %H:%M")
+        body = user_msg
+        for p in _add_phrases:
+            body = _re.sub(_re.escape(p), "", body, flags=_re.IGNORECASE)
+        # Strip the address and the joining punctuation, so the record reads
+        # "back aching after the walk" and not "Beeker, : back aching after".
+        body = _re.sub(
+            r"^[\s,;:.\-]*(?:(?:beeker|jeeves|hey|hi|ok|okay|so|well|and)\b[\s,;:.\-]*)*",
+            "", body, flags=_re.IGNORECASE)
+        body = _re.sub(r"\s+([,;:])", r"\1", body)
+        body = _re.sub(r"^[\s,;:.\-]+", "", body)
+        body = _re.sub(r"\s{2,}", " ", body).strip() or user_msg.strip()
+        lake_utils.store_wellness_entry(f"{stamp}: {body}")
+        today_prefix = now.strftime("%Y-%m-%d")
+        try:
+            import modules.wellness.module as _wellness
+            _today = [e for e in (_wellness.recent_entries(200) or [])
+                      if e and e.startswith(today_prefix)]
+            _n = len(_today)
+        except Exception:
+            _n = None
+        if _n is None:
+            _count = ""
+        else:
+            _count = " That is %d %s today." % (_n, "entry" if _n == 1 else "entries")
+        return jsonify({'reply': (
+            f"Stored in wellness at {now.strftime('%H:%M')}: \u201c{body}\u201d."
+            + _count + " Kept on this machine and sent nowhere."
+        )})
 
     # ---- Wellness retrieval ----
     if 'for wellness' in lower_msg or 'in the wellness module' in lower_msg or 'in wellness' in lower_msg:
