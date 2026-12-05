@@ -728,7 +728,7 @@ function listenOnce() {
             if (AUTOSEND) {
               // Straight into the send path. Whether the box happens to hold
               // focus is not something a transcript should depend on.
-              sendText(d.text);
+              sendText(d.text, true);
             } else { q.focus(); }
           } else {
             emptyStreak += 1;
@@ -794,12 +794,12 @@ fetch("/history?limit=100").then(function (r) { return r.json(); }).then(functio
   list.forEach(function (m) { add(m.r === "user" ? "user" : "jeeves", m.x); });
 }).catch(function () {});
 
-function sendText(raw) {
+function sendText(raw, isVoice) {
   var text = (raw || "").trim();
   if (!text) return;
   primeAudio();
   q.value = "";
-  add("user", text);
+  var userBubble = add("user", text);
   try { player.pause(); player.currentTime = 0; } catch (e) {}
   if (window.speechSynthesis) window.speechSynthesis.cancel();
   send.disabled = true;
@@ -808,12 +808,19 @@ function sendText(raw) {
   fetch("/chat", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ message: text })
+    body: JSON.stringify({ message: text, voice: !!isVoice })
   }).then(function (r) {
     if (!r.ok) { throw new Error(r.status === 401 ? "session expired" : "server said " + r.status); }
     return r.json();
   })
     .then(function (d) {
+      if (d.ignored) {
+        // He was not being spoken to: take the exchange off the screen and keep
+        // listening, so a remark meant for someone else leaves no trace.
+        try { userBubble.parentElement.remove(); } catch (e) {}
+        try { pending.parentElement.remove(); } catch (e) {}
+        return;
+      }
       pending.textContent = d.reply || "(no reply)";
       say(d.reply);
     })
@@ -838,7 +845,7 @@ function sendText(raw) {
 
 document.getElementById("f").addEventListener("submit", function (e) {
   e.preventDefault();
-  sendText(q.value);
+  sendText(q.value, false);
 });
 </script>
 </main>
@@ -1036,6 +1043,27 @@ WEATHER_WORDS = ("weather", "forecast", "temperature", "how hot", "how cold",
 CALORIE_QUESTIONS = ("how many calories", "total calories", "calories today",
                      "calories for the day", "how many kcal", "calorie total",
                      "how many calories have i", "calories so far")
+
+
+def _addressed(text):
+    """Was this utterance meant for him?
+
+    In conversation mode the microphone hears the room, including dictation
+    meant for another assistant on another machine, and on 2026-12-04 it
+    answered one of those. Speech has to carry his name; typed text does not,
+    because typing is unambiguous.
+    """
+    low = (text or "").strip().lower()
+    names = {"beaker", "beeker", "jeeves", "amanuensis"}
+    try:
+        from modules.settings.module import identity
+        self_name = (identity().get("self_name") or "").strip().lower()
+        if self_name:
+            names.add(self_name)
+    except Exception:
+        pass
+    first_words = " ".join(low.split()[:3])
+    return any(n in first_words for n in names)
 
 
 def _calorie_answer():
@@ -1290,6 +1318,11 @@ def chat():
     user_msg = data.get('message', '')
     original_msg = user_msg
     lower_msg = user_msg.lower()
+
+    # Speech must be addressed to him; typing need not be.
+    if data.get("voice") and not _addressed(user_msg):
+        print("Voice: ignored an utterance not addressed to him: %r" % user_msg[:80], flush=True)
+        return jsonify({'reply': '', 'ignored': True})
 
     # Shared personal‑query keywords (used for gating retrieval and graph injection)
     PERSONAL_KEYWORDS = ('know about me', 'my', 'i am', 'medication', 'project', 'mood', 'feeling', 'accomplish', 'live in', 'moved', 'career', 'health', 'weight', 'knee', 'diet', 'coffee', 'philosophy', 'wife', 'broke up', 'girlfriend', 'deadline', 'supplement')
