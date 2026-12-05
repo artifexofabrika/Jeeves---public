@@ -231,6 +231,25 @@ def _unsupported_figures(reply, context, question=""):
     return sorted(_figures(reply) - allowed)
 
 
+def _logged_today():
+    """One line about today's entries. No totals, no document counts.
+
+    He asked for a greeting, not an inventory: the number of things on file
+    does not change between one hello and the next, so it is noise in a
+    greeting and it belongs on the page that holds them.
+    """
+    try:
+        from modules.wellness.module import counts
+        _total, today = counts()
+    except Exception:
+        return ""
+    if today == 0:
+        return "You have not logged anything today."
+    if today == 1:
+        return "You logged one entry today."
+    return "You logged %d entries today." % today
+
+
 def _last_seen():
     """When he was last here, from the transcript's own timestamps.
 
@@ -755,8 +774,14 @@ function listenOnce() {
             mic.className = "";
             add("err", "Your session has expired, sir. Reload the page and sign in again.");
           } else {
+            emptyStreak += 1;
             add("err", "Transcription failed: " + err);
-            if (listening) { setTimeout(listenOnce, 1200); }
+            if (listening && emptyStreak < 3) {
+              setTimeout(listenOnce, 1500);
+            } else if (listening) {
+              stopListening();
+              add("err", "I have stopped listening, sir: three attempts failed.");
+            }
           }
         });
     };
@@ -988,6 +1013,16 @@ def stt():
     fd, path = tempfile.mkstemp(suffix=suffix)
     os.close(fd)
     upload.save(path)
+    # A press with no speech in it still sends a container, just with no
+    # frames in it. Answering 500 to that made the page treat a quiet moment
+    # as a broken server and start listening again, over and over. An empty
+    # transcript is the truthful answer.
+    if os.path.getsize(path) < 1200:
+        try:
+            os.unlink(path)
+        except OSError:
+            pass
+        return jsonify({"text": "", "seconds": 0.0})
     try:
         import time as _time
         model = _stt_model()
@@ -1002,7 +1037,8 @@ def stt():
             _STT["last_used"] = _time.time()
         return jsonify({"text": text, "seconds": round(info.duration, 1)})
     except Exception as exc:  # noqa: BLE001
-        return jsonify({"error": type(exc).__name__}), 500
+        print("STT: clip rejected, %s: %s" % (type(exc).__name__, exc), flush=True)
+        return jsonify({"text": "", "seconds": 0.0, "error": type(exc).__name__})
     finally:
         try:
             os.unlink(path)
@@ -1414,13 +1450,15 @@ def chat():
             addr = identity().get("user_address") or "sir"
         except Exception:
             addr = "sir"
-        b = brief_text(MODULES)
+        parts = ["Doing well."]
+        logged = _logged_today()
+        if logged:
+            parts.append(logged)
         seen = _last_seen()
-        if b:
-            reply = f"I am well, thank you. {b} {seen} What is on your mind, {addr}?"
-            reply = reply.replace("  ", " ")
-        else:
-            reply = f"I am well, thank you, {addr}. {seen} What is on your mind?".replace("  ", " ")
+        if seen:
+            parts.append(seen)
+        parts.append("How are you doing, %s?" % addr)
+        reply = " ".join(parts)
         lake_utils.store_raw_message(user_msg)
         return jsonify({'reply': reply})
 
