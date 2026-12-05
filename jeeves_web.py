@@ -668,7 +668,10 @@ var recorder = null;
 var chunks = [];
 var watcher = null;
 var AUTOSEND = true;      // one tap: you speak, you pause, it stops and sends
-var SILENCE_MS = 2500;    // a pause this long ends the recording; 1100 was cutting him off mid-thought
+var SILENCE_MS = 1400;    // a pause this long ends the recording. 2500 was a deliberate
+                          // wait for a slow speaker, and it read as the machine thinking
+                          // for two and a half seconds before it had even heard him.
+                          // 1100 cut him off mid-thought; 1400 is the compromise.
 var SPEECH_RMS = 0.006;   // above this is voice, below is room; lowered after silence was misread
 var peakRms = 0;          // loudest moment of this recording, for the diagnostic
 var speechMs = 0;         // how much of it was above the threshold
