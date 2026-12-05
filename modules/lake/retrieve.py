@@ -95,13 +95,34 @@ def _fuse(rankings, k=RRF_K):
     return sorted(fused.values(), key=lambda x: -x["score"])
 
 
+CHAT_LOG_FILENAMES = {"chat_log.txt"}
+
+
+def _is_chat(item):
+    """True for something he said, as opposed to something recorded about him."""
+    meta = item.get("meta") or {}
+    return meta.get("filename") in CHAT_LOG_FILENAMES or meta.get("source") == "chat_log"
+
+
 def retrieve(query, top_k=None, where=None):
-    """Best chunks for a query, from both rankings."""
+    """Best chunks for a query, from both rankings, records before questions.
+
+    A question stored alongside the records matches itself better than any fact
+    does, which is how "how much do I weigh" came back as his own earlier
+    questions and the answer was "I have nothing to add". Chat log chunks are
+    dropped here; if that empties the result the search is widened once rather
+    than answered from the chat log.
+    """
     if top_k is None:
         top_k = RETRIEVAL_TOP_K
-    semantic = _semantic(query, SEMANTIC_CANDIDATES, where)
-    keyword = _keyword(query, KEYWORD_CANDIDATES, where)
-    return _fuse([semantic, keyword])[:top_k]
+    semantic = [r for r in _semantic(query, SEMANTIC_CANDIDATES, where) if not _is_chat(r)]
+    keyword = [r for r in _keyword(query, KEYWORD_CANDIDATES, where) if not _is_chat(r)]
+    hits = _fuse([semantic, keyword])[:top_k]
+    if not hits:
+        semantic = [r for r in _semantic(query, SEMANTIC_CANDIDATES * 4, where)
+                    if not _is_chat(r)]
+        hits = _fuse([semantic, keyword])[:top_k]
+    return hits
 
 
 def format_context(results):
