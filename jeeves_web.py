@@ -80,6 +80,7 @@ def _store_counts():
     return counts
 
 from modules import load_modules, capabilities_text, brief_text
+import modules.wellness.module as wellness_note
 
 MODULES = load_modules(log=lambda m: print(m))
 for _m in MODULES:
@@ -484,10 +485,12 @@ def index():
         nav.append(f'<a href="{path}"{cls}><span class="ic">{icon}</span>{label}</a>')
     nav.append('<div class="foot">local only</div>')
     html = page_template().replace("<!--NAV-->", "\n".join(nav))
-    html = html.replace('<span class="name">Jeeves</span>', f'<span class="name">{name}</span>')
-    html = html.replace("<title>Jeeves</title>", f"<title>{name}</title>")
-    html = html.replace('placeholder="Speak to Jeeves..."',
-                        f'placeholder="Speak to {name}..."')
+    # One substitution, not four. The old code replaced the header, the title and
+    # the placeholder by exact match, and quietly missed the home-screen title and
+    # the microphone's tooltip, which kept saying Jeeves to an owner who had named
+    # his machine something else. The name now appears once in the markup and is
+    # replaced once, so a new spot cannot be forgotten.
+    html = html.replace("Jeeves", name)
     addr = (ident.get("user_address") or "sir").replace("<", "").replace(">", "")
     html = html.replace("Good day, sir.", f"Good day, {addr}.")
     return render_template_string(html)
@@ -1188,25 +1191,11 @@ def chat():
     # He wants to be able to say it his own way, and to be told plainly that it
     # went in, what went in, and how the day now stands. "Logged, sir" plus his
     # own sentence back told him nothing he did not already know.
-    _add_phrases = ("add to wellness", "add to my health", "add this to my health",
-                    "log this to my health", "log to my health", "put this in my health",
-                    "note this in my health")
-    if any(p in lower_msg for p in _add_phrases):
+    if wellness_note.is_log_request(lower_msg):
         import datetime
-        import re as _re
         now = datetime.datetime.now()
         stamp = now.strftime("%Y-%m-%d %H:%M")
-        body = user_msg
-        for p in _add_phrases:
-            body = _re.sub(_re.escape(p), "", body, flags=_re.IGNORECASE)
-        # Strip the address and the joining punctuation, so the record reads
-        # "back aching after the walk" and not "Beeker, : back aching after".
-        body = _re.sub(
-            r"^[\s,;:.\-]*(?:(?:beeker|jeeves|hey|hi|ok|okay|so|well|and)\b[\s,;:.\-]*)*",
-            "", body, flags=_re.IGNORECASE)
-        body = _re.sub(r"\s+([,;:])", r"\1", body)
-        body = _re.sub(r"^[\s,;:.\-]+", "", body)
-        body = _re.sub(r"\s{2,}", " ", body).strip() or user_msg.strip()
+        body = wellness_note.note_from(user_msg)
         lake_utils.store_wellness_entry(f"{stamp}: {body}")
         today_prefix = now.strftime("%Y-%m-%d")
         try:

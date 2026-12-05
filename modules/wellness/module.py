@@ -5,6 +5,7 @@ still live in the chat router. Moving them here is step two of the migration.
 """
 import datetime
 import os
+import re
 
 from modules import Module
 
@@ -476,3 +477,40 @@ class Wellness(Module):
 
 
 MODULE = Wellness()
+
+
+# --- What he says when he is telling me to write something down -------------
+# He asked for his own phrasing, not one magic sentence, so several ways of
+# saying "put this in my record" all land in the same place.
+ADD_PHRASES = (
+    "add to wellness", "add to my health", "add this to my health",
+    "log this to my health", "log to my health", "put this in my health",
+    "note this in my health", "add this to wellness", "log this in my health",
+)
+
+
+def is_log_request(text):
+    """True when the sentence is an instruction to store something."""
+    low = (text or "").lower()
+    return any(p in low for p in ADD_PHRASES)
+
+
+def note_from(text):
+    """The note itself: the instruction, the address and the punctuation gone.
+
+    "Beeker, add to wellness: back aching after the walk" stores as
+    "back aching after the walk". Anything else puts the command into the
+    medical record, which is how the old code ended up storing his instructions
+    as if they were symptoms.
+    """
+    body = text or ""
+    for phrase in sorted(ADD_PHRASES, key=len, reverse=True):
+        body = re.sub(re.escape(phrase), "", body, flags=re.IGNORECASE)
+    # The address and the joining words that survive the phrase being cut out.
+    body = re.sub(
+        r"^[\s,;:.\-]*(?:(?:beeker|jeeves|amanuensis|hey|hi|ok|okay|so|well|and)\b[\s,;:.\-]*)*",
+        "", body, flags=re.IGNORECASE)
+    body = re.sub(r"\s+([,;:])", r"\1", body)
+    body = re.sub(r"^[\s,;:.\-]+", "", body)
+    body = re.sub(r"\s{2,}", " ", body).strip()
+    return body or (text or "").strip()

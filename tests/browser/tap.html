@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>tap-test</title>
+<link rel="stylesheet" href="/static/app.css"></head>
+<body>
+<nav id="rail"><div class="brand">Beeker</div><a href="#"><span class="ic">&#9679;</span>Chat</a></nav>
+<main>
+<header><span class="name">Beeker</span><a id="cfg" href="#">&#9881;</a><span class="state" id="state">ready</span></header>
+<div id="log"><div class="wrap" id="wrap"></div></div>
+<form id="f"><div class="row">
+<input type="text" id="q" autocomplete="off" placeholder="Speak to Beeker...">
+<button type="button" id="spk">&#128266;</button>
+<button type="button" id="mic">&#127908;</button>
+<button type="submit" id="send">Send</button>
+</div></form>
+</main>
+<script>
+// The smallest fake that behaves like a microphone: enough to drive the real
+// interface script through a press, a recording and a stop.
+window.__blobBytes = 0;                       // 0 = a press that captured nothing
+var fakeTrack = { stop: function () {} };
+var fakeStream = { getTracks: function () { return [fakeTrack]; } };
+navigator.mediaDevices = { getUserMedia: function () { return Promise.resolve(fakeStream); } };
+window.AudioContext = function () {
+  return {
+    createAnalyser: function () { return { fftSize: 2048, getFloatTimeDomainData: function () {} }; },
+    createMediaStreamSource: function () { return { connect: function () {} }; },
+    close: function () {}, resume: function () {}
+  };
+};
+window.MediaRecorder = function (stream) {
+  var self = this;
+  this.state = "inactive";
+  this.mimeType = "audio/webm";
+  this.start = function () {
+    self.state = "recording";
+    if (self.ondataavailable && window.__blobBytes) {
+      self.ondataavailable({ data: new Blob([new Uint8Array(window.__blobBytes)]) });
+    }
+  };
+  this.stop = function () {
+    self.state = "inactive";
+    if (self.onstop) { self.onstop(); }
+  };
+};
+</script>
+<script src="/static/app.js"></script>
+<script>
+function errors() { return document.querySelectorAll(".m.err").length; }
+function state(tag) {
+  return tag + " -> listening=" + listening + " busy=" + busy +
+         " recorder=" + (recorder ? recorder.state : "none") +
+         " errorBubbles=" + errors();
+}
+var results = [];
+function check(tag, ok) { results.push((ok ? "PASS " : "FAIL ") + tag); }
+
+setTimeout(function () {
+  // 1. a press that records nothing, then the press that stops it
+  document.getElementById("mic").click();
+  setTimeout(function () {
+    check("a press starts a recording", recorder && recorder.state === "recording");
+    document.getElementById("mic").click();
+    setTimeout(function () {
+      check("stopping it yourself leaves no error message", errors() === 0);
+      check("stopping it yourself closes everything",
+            listening === false && busy === false);
+      results.push("   " + state("after his stop"));
+
+      // 2. a press that carries audio
+      window.__blobBytes = 6000;
+      document.getElementById("mic").click();
+      setTimeout(function () {
+        check("the next press starts a recording again",
+              recorder && recorder.state === "recording");
+        recorder.stop();                       // what the silence watcher does
+        setTimeout(function () {
+          check("the flags are clear after a clip", busy === false);
+          results.push("   " + state("after the clip"));
+          var pre = document.createElement("pre");
+          pre.id = "results";
+          pre.textContent = results.join("\n");
+          document.body.appendChild(pre);
+          document.title = results.some(function (r) { return r.indexOf("FAIL") === 0; })
+            ? "FAIL" : "PASS";
+        }, 500);
+      }, 400);
+    }, 400);
+  }, 400);
+}, 300);
+</script>
+</body></html>

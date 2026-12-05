@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>script parse</title></head>
+<body>
+<pre id="out">running</pre>
+<script>
+fetch('/static/app.js').then(function (r) { return r.text(); }).then(function (src) {
+  try {
+    new Function(src);
+    document.title = 'PASS';
+    document.getElementById('out').textContent =
+      'PASS: static/app.js parses. ' + src.length + ' characters.';
+  } catch (e) {
+    document.title = 'FAIL';
+    document.getElementById('out').textContent = 'FAIL: ' + e;
+  }
+}).catch(function (e) {
+  document.title = 'FAIL';
+  document.getElementById('out').textContent = 'could not fetch app.js: ' + e;
+});
+</script>
+</body></html>
