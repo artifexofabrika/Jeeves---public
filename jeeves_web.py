@@ -353,7 +353,9 @@ def _require_login():
             if host != request.host:
                 return jsonify({"reply": "Cross-site request refused."}), 403
     if request.path in ("/login", "/favicon.png", "/favicon.ico", "/manifest.webmanifest",
-                        "/sw.js", "/icon-192.png", "/icon-512.png", "/rootca.pem", "/rootca.crt"):
+                        "/sw.js", "/icon-192.png", "/icon-512.png",
+                        "/icon-maskable-192.png", "/icon-maskable-512.png",
+                        "/rootca.pem", "/rootca.crt"):
         return None
     if session.get("ok"):
         return None
