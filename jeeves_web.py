@@ -1115,9 +1115,18 @@ CALORIE_QUESTIONS = ("how many calories", "total calories", "calories today",
                      "how many calories have i", "calories so far")
 
 
-VOCAB_PROMPT = ("Beeker, Amanuensis, Artifexo Fabrika, Jeeves, wellness, protein, calories, "
-                "ketogenic, supplementation, bloodwork, Columbus.")
-VOCAB = ("amanuensis", "beeker", "artifexo", "fabrika")
+VOCAB_PROMPT = ("Beeker, Amanuensis, Artifexo Fabrika, Jeeves, Koorsus, Myarra, Arkiv, "
+                "Famulus, Therapon, Kamerdyner, Powiernik, Vilicus, Custos, "
+                "wellness, protein, calories, ketogenic, supplementation, bloodwork, Columbus.")
+# Only names distinctive enough that no ordinary word sits within reach of
+# them belong here. The nearest-word pass rewrites at 0.78 similarity, and the
+# servant names fail that test badly: "custom" scores 0.83 against "custos",
+# "fabulous" 0.80 against "famulus", "therapy" 0.80 against "therapon". In a
+# manufacturing conversation "custom" is a load-bearing word, so those names
+# stay in VOCAB_PROMPT above, where they tilt the recogniser without giving the
+# corrector licence to rewrite English.
+VOCAB = ("amanuensis", "beeker", "artifexo", "fabrika", "jeeves",
+         "koorsus", "myarra", "arkiv")
 
 
 def _fix_vocabulary(text):
