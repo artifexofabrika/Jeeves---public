@@ -626,7 +626,7 @@ function primeAudio() {
 
 function sayFallback(text) {
   browserSay(text);
-  if (listening) { setTimeout(listenOnce, 900); }
+  if (listening && CONTINUOUS) { setTimeout(listenOnce, 900); }
   if (!voiceWarned) {
     voiceWarned = true;
     add("err", "This browser blocked the spoken reply. Tap Send or the microphone " +
@@ -726,6 +726,17 @@ var emptyStreak = 0;
 // first one's audio: that is the tenth-of-a-second clip that answered "nothing
 // recognised" three times straight after a perfectly good question.
 var busy = false;
+// No automatic re-listening for now. It fired a recording moments after a reply,
+// and that is where the phantom "nothing recognised" came from. One tap opens
+// the microphone, one tap closes it. Turn this back on only once the tap path
+// has been proved on the phone.
+var CONTINUOUS = false;
+// What the microphone actually did, sent with the audio so the board can report
+// it. Reading this from the outside has cost two evenings.
+var traceLog = [];
+function tr(msg) {
+  traceLog.push(Math.round(performance.now()) + "ms " + msg);
+}
 
 function listenOnce() {
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
@@ -733,12 +744,15 @@ function listenOnce() {
     listening = false;
     return;
   }
-  if (busy) return;
-  if (recorder && recorder.state === "recording") return;
+  tr("listenOnce, busy=" + busy);
+  if (busy) { tr("dropped: busy"); return; }
+  if (recorder && recorder.state === "recording") { tr("dropped: already recording"); return; }
   if (q.blur) { q.blur(); }
   navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
+    tr("microphone granted");
     if (busy) {
       stream.getTracks().forEach(function (t) { t.stop(); });
+      tr("dropped after grant: busy");
       return;
     }
     busy = true;
@@ -751,6 +765,8 @@ function listenOnce() {
       stream.getTracks().forEach(function (t) { t.stop(); });
       mic.className = "";
       var blob = new Blob(chunks, { type: recorder.mimeType || "audio/webm" });
+      tr("stopped, blob=" + blob.size + "B peak=" + peakRms.toFixed(3) +
+         " speech=" + speechMs + "ms chunks=" + chunks.length);
       // A press with no sound in it still produces a container, just an empty
       // one. Posting that costs a round trip and the empty answer reads as a
       // failure, which is what made the microphone look as though it had
@@ -763,7 +779,7 @@ function listenOnce() {
         state.textContent = "ready";
         send.disabled = false;
         emptyStreak += 1;
-        if (listening && emptyStreak < 3) { setTimeout(listenOnce, 500); }
+        if (listening && emptyStreak < 3 && CONTINUOUS) { setTimeout(listenOnce, 500); }
         else {
           stopListening();
           add("err", "Nothing reached the microphone, sir. Peak level " +
@@ -773,6 +789,7 @@ function listenOnce() {
       }
       var fd = new FormData();
       fd.append("audio", blob, "speech.webm");
+      fd.append("trace", traceLog.join(" | "));
       state.textContent = "transcribing...";
       send.disabled = true;
       fetch("/stt", { method: "POST", body: fd })
@@ -791,15 +808,16 @@ function listenOnce() {
               // Straight into the send path. Whether the box happens to hold
               // focus is not something a transcript should depend on.
               sendText(d.text, true);
-            } else { q.focus(); }
+            } else { /* leave the keyboard closed; he can tap the box */ }
           } else {
             emptyStreak += 1;
-            if (listening && emptyStreak < 3) {
+            if (listening && emptyStreak < 3 && CONTINUOUS) {
               add("err", "Nothing recognised" + (d.error ? ": " + d.error : "") + " - listening again.");
               setTimeout(listenOnce, 800);
             } else if (listening) {
               stopListening();
-              add("err", "I have stopped listening, sir: three attempts heard nothing.");
+              add("err", "Nothing recognised" + (d.error ? ": " + d.error : "") +
+                  ". Peak level " + peakRms.toFixed(3) + ", " + speechMs + " ms of speech.");
             } else {
               add("err", "Nothing recognised" + (d.error ? ": " + d.error : "") +
                   ". Peak level " + peakRms.toFixed(3) + ", " + speechMs +
@@ -818,16 +836,16 @@ function listenOnce() {
           } else {
             emptyStreak += 1;
             add("err", "Transcription failed: " + err);
-            if (listening && emptyStreak < 3) {
+            if (listening && emptyStreak < 3 && CONTINUOUS) {
               setTimeout(listenOnce, 1500);
             } else if (listening) {
               stopListening();
-              add("err", "I have stopped listening, sir: three attempts failed.");
             }
           }
         });
     };
     recorder.start();
+    tr("recorder started, state=" + recorder.state);
     mic.className = "live";
     state.textContent = "listening...";
     watchSilence(stream);
@@ -839,6 +857,7 @@ function listenOnce() {
 }
 
 function stopListening() {
+  tr("stopListening");
   busy = false;
   listening = false;
   mic.className = "";
@@ -851,9 +870,11 @@ mic.addEventListener("click", function () {
   // Tapping a button beside the box takes focus away and drops the keyboard.
   // Take it back inside the same gesture so he does not have to tap the box
   // again before speaking.
-  try { q.focus(); } catch (e) {}
+  tr("tap, listening=" + listening + " busy=" + busy +
+     " recorder=" + (recorder ? recorder.state : "none"));
   if (listening) { stopListening(); return; }
   listening = true;
+  emptyStreak = 0;
   listenOnce();
 });
 
@@ -909,7 +930,10 @@ function sendText(raw, isVoice) {
       q.focus();
       log.scrollTop = log.scrollHeight;
       // Speaking off: nothing will fire "ended", so reopen the microphone here.
-      if (listening && !speakOn) { setTimeout(listenOnce, 700); }
+      if (listening && !speakOn && CONTINUOUS) { setTimeout(listenOnce, 700); }
+      // One turn, one press. Leaving listening true made the next tap a "stop"
+      // instead of a "start", which read as the microphone dying instantly.
+      if (!CONTINUOUS) { listening = false; mic.className = ""; }
     });
 }
 
@@ -1048,6 +1072,9 @@ def _stt_model():
 @app.route("/stt", methods=["POST"])
 def stt():
     """Transcribe recorded speech on this machine. Nothing leaves the board."""
+    trace = request.form.get("trace")
+    if trace:
+        print("STT trace: %s" % trace[:1200], flush=True)
     upload = request.files.get("audio")
     if not upload:
         return jsonify({"error": "no audio"}), 400
