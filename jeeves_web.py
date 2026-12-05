@@ -1338,6 +1338,8 @@ def service_worker():
 
 @app.route('/icon-192.png')
 @app.route('/icon-512.png')
+@app.route('/icon-maskable-192.png')
+@app.route('/icon-maskable-512.png')
 def pwa_icon():
     name = request.path.lstrip('/')
     path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'static', name)
