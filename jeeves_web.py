@@ -743,6 +743,21 @@ function listenOnce() {
       stream.getTracks().forEach(function (t) { t.stop(); });
       mic.className = "";
       var blob = new Blob(chunks, { type: recorder.mimeType || "audio/webm" });
+      // A press with no sound in it still produces a container, just an empty
+      // one. Posting that costs a round trip and the empty answer reads as a
+      // failure, which is what made the microphone look as though it had
+      // "freaked out" right after it had answered perfectly well.
+      if (blob.size < 1200) {
+        state.textContent = "ready";
+        send.disabled = false;
+        emptyStreak += 1;
+        if (listening && emptyStreak < 3) { setTimeout(listenOnce, 500); }
+        else {
+          stopListening();
+          add("err", "I heard nothing that time, sir.");
+        }
+        return;
+      }
       var fd = new FormData();
       fd.append("audio", blob, "speech.webm");
       state.textContent = "transcribing...";
