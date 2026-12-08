@@ -275,12 +275,12 @@ def _last_seen():
     if hours < 20:
         whole = int(hours)
         if whole == 1:
-            return "You were last here an hour ago."
-        return "You were last here %d hours ago." % whole
+            return "We last spoke an hour ago."
+        return "We last spoke %d hours ago." % whole
     days = int(hours // 24)
     if days <= 1:
-        return "You were last here yesterday."
-    return "You were last here %d days ago." % days
+        return "We last spoke yesterday."
+    return "We last spoke %d days ago." % days
 
 
 def standing_rules():
@@ -772,13 +772,67 @@ def _calorie_answer():
     return reply + " I will not estimate the rest."
 
 
+_NAMES_FOR_PLACES = ("beeker", "beaker", "jeeves", "amanuensis")
+_PLACE_TAIL = re.compile(r"\s+(?:today|tonight|tomorrow|right now|now|please|sir)\b.*$", re.I)
+_PLACE_LEAD = re.compile(r"^(?:the|local|current|our|my)\s+", re.I)
+
+# A place is a capitalised phrase, optionally with a region: "Columbus, Ohio".
+_PLACE_AFTER = re.compile(
+    r"\b(?:in|for|at|near)\s+([A-Z][\w.'-]*(?:\s+[A-Z][\w.'-]*)*(?:,\s*[A-Za-z]{2,})?)")
+
+
+_GREETING_RE = re.compile(
+    r"^(?:good\s+(?:morning|afternoon|evening)|hello|hi|hey|morning)\b[\s,.!?;:-]*", re.I)
+_NAME_RE = re.compile(r"^(?:beeker|beaker|jeeves|amanuensis)\b[\s,.!?;:-]*", re.I)
+
+# A greeting on its own, or with one of these after it, is the whole message.
+_PLEASANTRY_TAILS = (
+    "how are you", "how are you doing", "how are you today", "how are you doing today",
+    "how are we", "how are we doing", "how are we today", "how are we doing today",
+    "how are things", "hows it going", "how is it going", "whats up", "how do you do",
+    "are you there", "you there",
+)
+
+
+def _strip_greeting(text):
+    """Remove a leading greeting and his name. Returns (rest, greeted)."""
+    t = (text or "").strip()
+    greeted = False
+    for _ in range(4):
+        m = _GREETING_RE.match(t)
+        if m:
+            greeted = True
+            t = t[m.end():].strip()
+            continue
+        m = _NAME_RE.match(t)
+        if m:
+            t = t[m.end():].strip()
+            continue
+        break
+    return t, greeted
+
+
 def _weather_place(text):
-    """The place out of a weather question, or empty."""
-    t = re.sub(r"\b(what|whats|what's|is|are|will|the|be|going|to|today|tonight|tomorrow|"
-               r"like|weather|forecast|temperature|temperatures|in|at|for|how|hot|cold|"
-               r"chance|of|rain|snow|there|it|right|now)\b", " ", text or "", flags=re.I)
-    t = re.sub(r"[^A-Za-z ,.'-]", " ", t)
-    return re.sub(r"\s+", " ", t).strip(" ,.")
+    """The place out of a weather question, or empty if it did not name one.
+
+    Anything that is not a name is refused, and the answer asks which place. Two
+    wrong-country forecasts taught that guessing is worse than asking: his own
+    name became a town in the Netherlands, and the word No became one in Denmark.
+    """
+    said = text or ""
+    m = _PLACE_AFTER.search(said)
+    place = m.group(1) if m else ""
+    if not place:
+        words = re.findall(r"[A-Z][\w.'-]+(?:,\s*[A-Za-z]{2,})?", said)
+        keep = [w for w in words if w.lower() not in _NAMES_FOR_PLACES]
+        place = keep[-1] if keep else ""
+    place = _PLACE_TAIL.sub("", place).strip(" ,.")
+    place = _PLACE_LEAD.sub("", place).strip(" ,.")
+    if not place or place.lower() in _NAMES_FOR_PLACES:
+        return ""
+    if place.lower() in ("weather", "forecast", "today", "tomorrow", "tonight"):
+        return ""
+    return place
 
 
 def _weather_answer(text):
@@ -1053,28 +1107,31 @@ def chat():
             lake_utils.store_raw_message(user_msg)
             return jsonify({'reply': reply})
 
-    # ---- Greeting: the pleasantry, then the brief ----------------------
-    greet_words = ("hello", "hi", "hey", "good morning", "good afternoon",
-                   "good evening", "morning", "how are we", "how are you")
-    stripped = lower_msg.strip(" .!?,")
-    if stripped in ("hello", "hi", "hey") or any(
-            stripped.startswith(g) for g in greet_words):
+    # ---- Greeting: the pleasantry, then the offer ----------------------
+    # It used to match a leading hello or hi and return, so the rest of the
+    # sentence was never read. Now the greeting comes off and what is left
+    # carries on down the pipeline.
+    rest, greeted = _strip_greeting(user_msg)
+    tail = rest.strip(" .!?,").lower()
+    if tail in _PLEASANTRY_TAILS or (greeted and tail == ""):
         try:
             from modules.settings.module import identity
             addr = identity().get("user_address") or "sir"
         except Exception:
             addr = "sir"
+        # Two sentences and an offer. The numbers are on the Health tab.
         parts = ["Doing well."]
-        logged = _logged_today()
-        if logged:
-            parts.append(logged)
         seen = _last_seen()
         if seen:
             parts.append(seen)
-        parts.append("How are you doing, %s?" % addr)
+        parts.append("What can I do for you, %s?" % addr)
         reply = " ".join(parts)
         lake_utils.store_raw_message(user_msg)
         return jsonify({'reply': reply})
+
+    if rest:
+        user_msg = rest
+        lower_msg = rest.lower()
 
     # ---- Web search -------------------------------------------------------
     # Invariant I1: a search he asks for may go out; nothing fans out silently.
