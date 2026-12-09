@@ -685,6 +685,7 @@ CALORIE_QUESTIONS = ("how many calories", "total calories", "calories today",
 VOCAB_PROMPT = ("Beeker, Amanuensis, Artifexo Fabrika, Jeeves, Koorsus, Myarra, Arkiv, "
                 "Famulus, Therapon, Kamerdyner, Powiernik, Vilicus, Custos, "
                 "wellness, protein, calories, ketogenic, supplementation, bloodwork, Columbus.")
+VOCAB_PROMPT = VOCAB_PROMPT + " Crichton, Creighton."
 # Only names distinctive enough that no ordinary word sits within reach of
 # them belong here. The nearest-word pass rewrites at 0.78 similarity, and the
 # servant names fail that test badly: "custom" scores 0.83 against "custos",
@@ -696,6 +697,17 @@ VOCAB = ("amanuensis", "beeker", "artifexo", "fabrika", "jeeves",
          "koorsus", "myarra", "arkiv")
 
 
+NAME_ALIASES = ("creighton", "crighton", "crichton", "chrichton", "crypton")
+
+
+def _self_name():
+    """The name he gave the machine, from the settings, or empty."""
+    try:
+        from modules.settings.module import identity
+        return (identity().get("self_name") or "").strip()
+    except Exception:
+        return ""
+
 def _fix_vocabulary(text):
     """Correct the recogniser's spelling of names it has never seen.
 
@@ -706,7 +718,13 @@ def _fix_vocabulary(text):
     """
     import difflib
     fixed = []
+    name = _self_name()
     for word in (text or "").split():
+        bare = word.strip(".,!?;:\"'")
+        # The recogniser's spelling of the name is corrected to the name he set.
+        if name and bare.lower() in NAME_ALIASES:
+            fixed.append(word.replace(bare, name, 1))
+            continue
         core = word.strip(".,!?;:\"'")
         low = core.lower()
         if len(core) >= 5:
@@ -728,7 +746,7 @@ def _addressed(text):
     because typing is unambiguous.
     """
     low = (text or "").strip().lower()
-    names = {"beaker", "beeker", "jeeves", "amanuensis"}
+    names = {"beaker", "beeker", "jeeves", "amanuensis"} | set(NAME_ALIASES)
     try:
         from modules.settings.module import identity
         self_name = (identity().get("self_name") or "").strip().lower()
@@ -811,7 +829,15 @@ def _strip_greeting(text):
         if m:
             t = t[m.end():].strip()
             continue
+        # The settings name, and the recogniser's spellings of it, come off too.
+        _nm = _self_name()
+        _names = set(NAME_ALIASES) | (set([_nm.lower()]) if _nm else set())
+        _first = t.split()[0].strip(",.!?;:") if t.split() else ""
+        if _first and _first.lower() in _names:
+            t = t[len(t.split()[0]):].lstrip(" ,.!?;:-")
+            continue
         break
+
     return t, greeted
 
 
