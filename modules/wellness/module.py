@@ -227,6 +227,34 @@ _PAGE = """<!DOCTYPE html>
   {% endif %}
 </div>
 <div class="card">
+  <h1>Heart rate</h1>
+  {% if hearts %}
+    <div class="stats"><b>{{ heart_avg|round(0)|int }}</b> bpm average over {{ hearts|length }} reading{% if hearts|length != 1 %}s{% endif %}</div>
+    {{ heart_svg|safe }}
+  {% else %}
+    <div class="muted">No dated heart rate readings yet. A line like "waking HR 62 bpm" is enough.</div>
+  {% endif %}
+</div>
+<div class="card">
+  <h1>Calories</h1>
+  {% if calories %}
+    <div class="stats"><b>{{ calorie_avg|round(0)|int }}</b> average across {{ calories|length }} logged day{% if calories|length != 1 %}s{% endif %}</div>
+    {{ calorie_svg|safe }}
+  {% else %}
+    <div class="muted">No calorie figures logged yet. Say the number, as in "lunch was 600 calories".</div>
+  {% endif %}
+</div>
+<div class="card">
+  <h1>What stands out</h1>
+  {% if notes %}
+    <ul class="entries">
+    {% for n in notes %}<li><span class="etext">{{ n }}</span></li>{% endfor %}
+    </ul>
+  {% else %}
+    <div class="muted">Nothing unusual in the entries I can see. These are counting, not judgement.</div>
+  {% endif %}
+</div>
+<div class="card">
   <h1>Recent entries</h1>
   <h2>Newest first</h2>
   {% if entries %}
@@ -324,12 +352,23 @@ class Wellness(Module):
         def health_page():
             series = weight_series()
             delta = (series[-1][1] - series[0][1]) if len(series) > 1 else 0.0
+            # The tab and the chat read the same arithmetic, from the same lines.
+            import core.health as health_core
+            said = recent_entries(400)
+            drawn = health_core.summary_for(said)
             return render_template_string(_PAGE, msg=request.args.get("msg", ""),
                                           total=counts()[0], today=counts()[1],
                                           entries=entries_detailed(40),
                                           rules=self.standing_context(),
                                           series=series, svg=weight_svg(series),
-                                          delta=delta, span=len(series))
+                                          delta=delta, span=len(series),
+                                          hearts=health_core.labelled(drawn["hearts"]),
+                                          heart_svg=weight_svg(health_core.labelled(drawn["hearts"])),
+                                          heart_avg=drawn["heart_average"],
+                                          calories=health_core.labelled(drawn["calories"]),
+                                          calorie_svg=weight_svg(health_core.labelled(drawn["calories"])),
+                                          calorie_avg=drawn["calorie_average"],
+                                          notes=drawn["notes"])
 
         @bp.route("/health/forget", methods=["POST"])
         def health_forget():

@@ -212,8 +212,11 @@ def memory_status():
         baseline_exists = False
     return f"Memory entries: {count}. Baseline: {'saved' if baseline_exists else 'none'}."
 
-def store_wellness_entry(text):
-    """Store a small text entry (e.g. meal, medication) directly into the memory lake."""
+def store_wellness_entry(text, kind="note"):
+    """Store a small text entry (meal, weight, medication) in the memory lake.
+
+    kind is a label on the entry, not a route.
+    """
     import datetime, uuid
     ef = _make_ef()
     collection = lake_collection("memory_lake", ef)
@@ -226,6 +229,7 @@ def store_wellness_entry(text):
         "source_path": "wellness_log",
         "chunk_index": 0,
         "ingested_at": datetime.datetime.now().isoformat(),
+        "kind": kind,
         "hash": str(uuid.uuid4())
     }
     doc_id = f"wellness_{uuid.uuid4()}"

@@ -1,0 +1,109 @@
+"""A health statement is a record, not a chat message.
+
+He said on 2026-12-05 that the system should flag this by itself: "if I tell you
+my weight and what I'm eating and what exercise I've done, maybe the system could
+automatically flag that as health." Before this, only a command phrased as "add
+to wellness ..." became a record. Everything else went into the chat log, where it
+competed with his own data at retrieval time.
+
+A statement is told, not asked, so a question is never captured. The kind is a
+label on the entry, not a route: the text is stored as he said it, with a kind and
+a timestamp, and the record answers from it afterwards.
+"""
+import datetime
+import re
+
+# Order matters. A sore knee after a walk is a symptom, not exercise; a weight
+# mentioned over breakfast is a weight entry. First match wins.
+_KINDS = (
+    ("weight", re.compile(
+        r"\b(weight|weigh|weighed|weighing)\b|\b\d{2,3}(?:\.\d)?\s*(?:lb|lbs|pounds|kg)\b", re.I)),
+    ("supplement", re.compile(
+        r"\b(supplement|vitamin|b12|omega|fish oil|carnitine|magnesium|creatine|"
+        r"dose|dosage|capsule|tablet|mg|mcg|iu)\b", re.I)),
+    ("symptom", re.compile(
+        r"\b(pain|painful|ache|aching|headache|migraine|knee|shoulder|hip|back|"
+        r"nausea|nauseous|dizzy|cramp|sore|swollen)\b", re.I)),
+    ("sleep", re.compile(
+        r"\b(slept|sleep|sleeping|insomnia|woke|awake|nap|bed at|hours of sleep)\b", re.I)),
+    ("mood", re.compile(
+        r"\b(mood|anxious|anxiety|depressed|depress|sad|angry|stress|stressed|"
+        r"overwhelmed|exhausted|tired|feeling)\b", re.I)),
+    ("exercise", re.compile(
+        r"\b(walked|walking|walk|ran|running|run|bike|biked|cycling|cycle|swam|"
+        r"swim|hiked|hike|lifted|weights|gym|workout|exercise|yoga|rowed|"
+        r"elliptical|steps|km|kilometres|kilometers|miles?)\b", re.I)),
+    ("food", re.compile(
+        r"\b(ate|eating|eaten|breakfast|lunch|dinner|supper|snack|meal|coffee|tea|"
+        r"beer|wine|drank|drinking|eggs?|chicken|beef|pork|fish|rice|bread|toast|"
+        r"salad|soup|cheese|yogurt|fruit|banana|apple)\b", re.I)),
+)
+
+_QUESTION_START = ("what", "how", "am", "is", "are", "was", "were", "do", "does",
+                   "did", "can", "could", "should", "would", "which", "who", "when",
+                   "where", "why", "have", "has")
+
+# Dictation drops the "I" constantly ("Walked 4 km this morning"), so the absence
+# of a first person is not evidence against him. A third party is.
+_THIRD_PERSON = re.compile(r"\b(he|she|they|his|her|their|him|them)\b", re.I)
+_MY = re.compile(r"\bmy\b", re.I)
+
+
+def is_question(text):
+    low = (text or "").strip().lower()
+    if not low:
+        return False
+    if low.split()[0].strip(",.!:;") in _QUESTION_START:
+        return True
+    return "?" in low and not low.startswith(("i", "my", "we"))
+
+
+def _weight_detail(said):
+    m = re.search(r"\b(\d{2,3}(?:\.\d)?)\s*(lb|lbs|pounds|kg)\b", said, re.I)
+    if m:
+        unit = "kg" if m.group(2).lower() == "kg" else "lb"
+        return "%s %s" % (m.group(1), unit)
+    m = re.search(r"(?:weight\s+(?:was|is|today)\s*(?:was|is)?\s*|weighed\s+)"
+                  r"(\d{2,3}(?:\.\d)?)", said, re.I)
+    if m:
+        return "%s lb" % m.group(1)
+    if re.search(r"\b(weight|weigh|weighed)\b", said, re.I):
+        nums = re.findall(r"\b(\d{2,3}(?:\.\d)?)\b", said)
+        if nums:
+            return "%s lb" % nums[-1]
+    return ""
+
+
+def classify(text):
+    """Return (kind, detail) for a health statement, or None.
+
+    Detail is the figure when there is one, so a confirmation can quote it.
+    """
+    said = (text or "").strip()
+    if not said or is_question(said):
+        return None
+    if re.match(r"^(for|about|from)\s+wellness\b", said, re.I):
+        # "for wellness weight" is a question about the record, not an entry.
+        return None
+    if _THIRD_PERSON.search(said) and not _MY.search(said):
+        return None
+    for kind, pattern in _KINDS:
+        if pattern.search(said):
+            detail = _weight_detail(said) if kind == "weight" else ""
+            return kind, detail
+    return None
+
+
+def entry_text(text):
+    """The line as it is stored: dated first, because the figure is quoted."""
+    stamp = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
+    return "%s: %s" % (stamp, " ".join((text or "").split()))
+
+
+def confirmation(kind, detail, text):
+    """One short line, saying what was stored and under what heading."""
+    stamp = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
+    if detail:
+        return "Logged under health (%s): %s, %s." % (kind, detail, stamp[:10])
+    snippet = " ".join((text or "").split())[:90]
+    return "Logged under health (%s): %s" % (kind, snippet)

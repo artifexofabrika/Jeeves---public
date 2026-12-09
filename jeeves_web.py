@@ -4,6 +4,9 @@ import crypto_sim, trading_advisor, config, lake_utils, web_search, personal_gra
 import chromadb
 from chromadb.utils import embedding_functions
 
+from core import capture as capture_core
+from core import health as health_core
+
 app = Flask(__name__)
 
 LLM_URL = config.LLM_URL
@@ -1086,6 +1089,39 @@ def chat():
         return jsonify({'reply': _calorie_answer()})
 
     # ---- Let loaded modules claim the message first --------------------
+    # ---- A figure question reads the record, not the model --------------
+    _trend_words = ("trend", "doing", "average", "lately", "recently", "this month",
+                    "these days", "how am i")
+    _asked = (original_msg or "").lower()
+    if (any(k in _asked for k in (
+            "how much", "how many", "what is my", "what was my",
+            "what's my", "whats my"))
+            and not any(x in _asked for x in _trend_words)):
+        quoted = None
+        try:
+            col = lake_utils.lake_collection("memory_lake")
+            logged = col.get(where={"filename": "wellness_log.txt"}, limit=200)
+            quoted = health_core.answer_from_lines(
+                original_msg, "\n".join(logged.get("documents") or []))
+        except Exception:
+            quoted = None
+        if quoted:
+            lake_utils.store_raw_message(user_msg)
+            return jsonify({'reply': quoted})
+
+    # ---- A health statement is a record, not a chat message ------------
+    try:
+        health = capture_core.classify(user_msg)
+    except Exception:
+        health = None
+    if health:
+        kind, detail = health
+        try:
+            lake_utils.store_wellness_entry(capture_core.entry_text(user_msg), kind=kind)
+            return jsonify({'reply': capture_core.confirmation(kind, detail, user_msg)})
+        except Exception as exc:  # noqa: BLE001
+            print("capture: health statement not stored: %s" % exc, flush=True)
+
     for _mod in MODULES:
         try:
             claimed = _mod.handle(user_msg)
@@ -1106,6 +1142,27 @@ def chat():
         if reply is not None:
             lake_utils.store_raw_message(user_msg)
             return jsonify({'reply': reply})
+
+    # ---- The month and the trends, in arithmetic ------------------------
+    if any(k in (original_msg or "").lower() for k in (
+            "how am i doing", "how am i", "how is my month", "how's my month",
+            "my month", "heart rate", "resting heart", "calories", "calorie",
+            "weight trend", "my weight doing", "weighing")):
+        try:
+            trend_entries = wellness_note.recent_entries(400)
+        except Exception:
+            trend_entries = []
+        drawn = health_core.summary_for(trend_entries)
+        asked = (original_msg or "").lower()
+        focus = None
+        if any(k in asked for k in ("heart", "pulse", "bpm")):
+            focus = "heart"
+        elif any(k in asked for k in ("calorie", "kcal")):
+            focus = "calories"
+        elif any(k in asked for k in ("weight", "weigh", "weighing")):
+            focus = "weight"
+        text = health_core.answer(drawn, health_core.summarise(trend_entries), focus)
+        return jsonify({'reply': text or "Nothing is logged yet, sir."})
 
     # ---- Greeting: the pleasantry, then the offer ----------------------
     # It used to match a leading hello or hi and return, so the rest of the
