@@ -450,7 +450,9 @@ function sendText(raw, isVoice) {
     .finally(function () {
       send.disabled = false;
       state.textContent = "ready";
-      q.focus();
+      // No q.focus() here. It raised the on-screen keyboard over the last message
+      // after every reply, and he is speaking, not typing. The box takes focus
+      // when he taps it, which is the only time he wants the keyboard.
       log.scrollTop = log.scrollHeight;
       // Speaking off: nothing will fire "ended", so reopen the microphone here.
       if (listening && !speakOn && CONTINUOUS) { setTimeout(listenOnce, 700); }
@@ -464,3 +466,14 @@ document.getElementById("f").addEventListener("submit", function (e) {
   e.preventDefault();
   sendText(q.value, false);
 });
+
+// The keyboard shrinks the viewport. Follow it, so the newest reply stays visible
+// instead of being covered the moment the box is tapped.
+if (window.visualViewport) {
+  window.visualViewport.addEventListener("resize", function () {
+    log.scrollTop = log.scrollHeight;
+  });
+  window.visualViewport.addEventListener("scroll", function () {
+    log.scrollTop = log.scrollHeight;
+  });
+}
