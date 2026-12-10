@@ -8,6 +8,7 @@ from core import capture as capture_core
 from core import health as health_core
 from core import notes as notes_core
 from core import quotes as quotes_core
+from core import quips as quips_core
 from core import tools as tools_core
 
 app = Flask(__name__)
@@ -927,6 +928,32 @@ _LOOK_STOP = {"the", "and", "for", "with", "that", "this", "what", "when", "wher
               "has", "does", "did", "say", "said", "does"}
 
 
+_ALIASES = {
+    "l-carnitine": "ALCAR acetyl-L-carnitine carnitine",
+    "l carnitine": "ALCAR acetyl-L-carnitine carnitine",
+    "el carnitine": "ALCAR acetyl-L-carnitine carnitine",
+    "carnitine": "ALCAR acetyl-L-carnitine",
+    "b12": "B12 cobalamin methylcobalamin",
+    "omega-3": "omega-3 fish oil EPA DHA",
+    "fish oil": "fish oil omega-3 EPA DHA",
+    "vitamin d": "vitamin D D3 cholecalciferol",
+    "magnesium": "magnesium citrate glycinate",
+}
+
+
+def _expand_query(question):
+    """The question with the other names of what he asked about added."""
+    said = question or ""
+    low = said.lower()
+    extra = []
+    for word, others in _ALIASES.items():
+        if word in low:
+            extra.extend(others.split())
+    if not extra:
+        return said
+    return said + " " + " ".join(dict.fromkeys(extra))
+
+
 def _relevant_lines(question, lines):
     """The lines that share a content word with the question, best first."""
     terms = {w for w in re.findall(r"[a-z0-9]+", (question or "").lower())
@@ -1324,6 +1351,15 @@ def chat():
         if quoted:
             lake_utils.store_raw_message(user_msg)
             return jsonify({'reply': quoted})
+
+    # ---- A joke is not a lookup ------------------------------------------
+    try:
+        quip = quips_core.answer(user_msg)
+    except Exception:
+        quip = None
+    if quip:
+        lake_utils.store_raw_message(user_msg)
+        return jsonify({'reply': quip})
 
     # ---- A fragment is not a question -----------------------------------
     if _is_fragment(user_msg):
@@ -1758,7 +1794,7 @@ def chat():
         # record held the bloodwork and the answer came from nowhere.
         _lines = []
         try:
-            _found, _ = lake_utils.query_lake(original_msg, n=6)
+            _found, _ = lake_utils.query_lake(_expand_query(original_msg), n=6)
             _lines = _relevant_lines(original_msg, _found)
         except Exception:
             _lines = []
