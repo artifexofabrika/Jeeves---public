@@ -1338,13 +1338,15 @@ def chat():
     import datetime
     data = request.get_json()
     user_msg = data.get('message', '')
+    pressed = bool(data.get('pressed'))  # he pressed the microphone himself
     original_msg = user_msg
     lower_msg = user_msg.lower()
 
     # Speech must be addressed to him; typing need not be.
-    if data.get("voice") and not _addressed(user_msg):
+    if data.get("voice") and not pressed and not _addressed(user_msg):
         print("Voice: ignored an utterance not addressed to him: %r" % user_msg[:80], flush=True)
-        return jsonify({'reply': '', 'ignored': True})
+        return jsonify({'reply': 'I did not catch that, sir. Say my name first, '
+                                'or press the microphone.', 'ignored': True})
 
     # Shared personal‑query keywords (used for gating retrieval and graph injection)
     PERSONAL_KEYWORDS = ('know about me', 'my', 'i am', 'medication', 'project', 'mood', 'feeling', 'accomplish', 'live in', 'moved', 'career', 'health', 'weight', 'knee', 'diet', 'coffee', 'philosophy', 'wife', 'broke up', 'girlfriend', 'deadline', 'supplement')

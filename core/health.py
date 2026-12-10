@@ -219,8 +219,10 @@ def answer_from_lines(question, context):
         rested = re.sub(r"^\d{4}-\d{2}-\d{2}( \d{2}:\d{2})?:?\s*", "", line).strip()
         if not rested:
             continue
-        if best is None or date.group(0) > best[0]:
-            best = (date.group(0), rested)
+        # Same-day entries need the clock, not just the date.
+        key = line[:16] if re.match(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}", line) else date.group(0)
+        if best is None or key > best[0]:
+            best = (key, rested)
     if not best:
         return None
     return "Your record for %s says: %s" % (best[0], best[1])

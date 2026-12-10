@@ -157,6 +157,7 @@ function add(cls, text) {
 
 var mic = document.getElementById("mic");
 var recorder = null;
+var pressed = false;
 var chunks = [];
 var watcher = null;
 var AUTOSEND = true;      // one tap: you speak, you pause, it stops and sends
@@ -384,6 +385,7 @@ function stopListening() {
 
 mic.addEventListener("click", function () {
   primeAudio();
+  pressed = true;
   // Tapping a button beside the box takes focus away and drops the keyboard.
   // Take it back inside the same gesture so he does not have to tap the box
   // again before speaking.
@@ -420,7 +422,7 @@ function sendText(raw, isVoice) {
   fetch("/chat", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ message: text, voice: !!isVoice })
+    body: JSON.stringify({ message: text, voice: !!isVoice, pressed: pressed })
   }).then(function (r) {
     if (!r.ok) { throw new Error(r.status === 401 ? "session expired" : "server said " + r.status); }
     return r.json();
