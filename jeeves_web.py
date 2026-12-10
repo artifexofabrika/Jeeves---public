@@ -8,6 +8,7 @@ from core import capture as capture_core
 from core import health as health_core
 from core import notes as notes_core
 from core import quotes as quotes_core
+from core import tools as tools_core
 
 app = Flask(__name__)
 
@@ -879,6 +880,29 @@ _STOP = {"the", "and", "for", "with", "that", "this", "what", "when", "where", "
          "could", "should", "there", "their", "them", "they", "have", "has", "does"}
 
 
+_LOOK_STOP = {"the", "and", "for", "with", "that", "this", "what", "when", "where",
+              "which", "who", "how", "much", "many", "today", "now", "please", "tell",
+              "about", "from", "into", "your", "you", "are", "was", "were", "will",
+              "would", "could", "should", "there", "their", "them", "they", "have",
+              "has", "does", "did", "say", "said", "does"}
+
+
+def _relevant_lines(question, lines):
+    """The lines that share a content word with the question, best first."""
+    terms = {w for w in re.findall(r"[a-z0-9]+", (question or "").lower())
+             if len(w) > 3 and w not in _LOOK_STOP}
+    if not terms:
+        return []
+    scored = []
+    for line in lines or []:
+        text = str(line).lower()
+        score = sum(1 for term in terms if term in text)
+        if score:
+            scored.append((score, line))
+    scored.sort(key=lambda pair: -pair[0])
+    return [line for _, line in scored]
+
+
 def _relevant(hits, query):
     """Results that share a content word with the question, best first."""
     terms = {w for w in re.findall(r"[a-z0-9]+", (query or "").lower())
@@ -1238,13 +1262,16 @@ def chat():
         print("quotes: %s" % exc, flush=True)
 
     # ---- A figure question reads the record, not the model --------------
+    _MEASURED = ("weight", "weigh", "heart rate", "resting heart", "pulse", "bpm",
+                 "calories", "kcal", "steps", "hours of sleep", "slept")
     _trend_words = ("trend", "doing", "average", "lately", "recently", "this month",
                     "these days", "how am i")
     _asked = (original_msg or "").lower()
     if (any(k in _asked for k in (
             "how much", "how many", "what is my", "what was my",
             "what's my", "whats my"))
-            and not any(x in _asked for x in _trend_words)):
+            and not any(x in _asked for x in _trend_words)
+            and any(m in _asked for m in _MEASURED)):
         quoted = None
         try:
             col = lake_utils.lake_collection("memory_lake")
@@ -1685,9 +1712,26 @@ def chat():
             f"{all_context}\n\nUser question: {user_msg}"
         )
     else:
-        user_msg = f"{standing_rules()}\n\nYou hold no records relevant to this question. Answer in one or two sentences: say plainly that you have nothing recorded on it yet, and if it is the kind of thing you do keep, mention how he can add it. Do not invent content and do not claim you lack the capability.\n\nUser question: {user_msg}"
+        # Two moves of its own: ask for the records, or ask him to clarify. A
+        # personal question looks once more before it is allowed to deny: the
+        # record held the bloodwork and the answer came from nowhere.
+        _lines = []
+        try:
+            _found, _ = lake_utils.query_lake(original_msg, n=6)
+            _lines = _relevant_lines(original_msg, _found)
+        except Exception:
+            _lines = []
+        if _lines:
+            user_msg = ("Using ONLY these lines from his records, answer in one short "
+                        "sentence. Quote any figure exactly, with its unit. If they do not "
+                        "answer it, say plainly that the records do not hold it.\n\nRECORDS:\n"
+                        + "\n\n".join(str(x)[:600] for x in _lines[:4])
+                        + "\n\nQuestion: " + original_msg)
+        else:
+            user_msg = tools_core.prompt_with_contract(original_msg, standing_rules())
 
     reply = ask_llm(user_msg)
+    reply, _escalated = tools_core.escalate(reply, original_msg, ask=ask_llm)
 
     # Grounding check: a figure the records do not contain is an invented fact,
     # whether it came from the model's weights or a neighbouring document.
