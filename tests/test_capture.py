@@ -48,6 +48,44 @@ for said in ("What is the capital of France?",
 line = capture.entry_text("My weight today was 242.")
 check("the entry line carries an ISO date", bool(__import__("re").match(r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}: ", line)), line)
 
+# ---- the model reads, Python checks ---------------------------------------
+# A realistic reply from the 3B at 500 tokens, plus two items it made up and a
+# dose it moved. Only what the sentence supports survives.
+said = ("two cups of 16 bean soup, one chicken thigh, two pieces of Trader Joe "
+        "sourdough bread with half a tablespoon of butter, and B12 1000 mcg")
+reply = ('{"items":['
+         '{"kind":"food","text":"two cups of 16 bean soup","dose":""},'
+         '{"kind":"food","text":"one chicken thigh","dose":""},'
+         '{"kind":"food","text":"two pieces of Trader Joe sourdough bread","dose":""},'
+         '{"kind":"food","text":"half a tablespoon of butter","dose":""},'
+         '{"kind":"supplement","text":"B12","dose":"1000 mcg"},'
+         '{"kind":"food","text":"a side of fries","dose":""},'
+         '{"kind":"supplement","text":"magnesium","dose":"400 mg"}]}')
+kept = capture.parse_items(reply, said)
+check("the model files the foods it was given", len(kept) == 5, kept)
+check("an invented food is dropped", not any("fries" in b for _, b in kept), kept)
+check("an invented supplement is dropped", not any("magnesium" in b for _, b in kept), kept)
+check("a dose is attached to its own item",
+      ("supplement", "B12 1000 mcg") in kept, kept)
+
+for broken in ("", "I filed eight foods.", '{"items":[{"kind":"food","text":"two eg'):
+    check("a malformed reply yields nothing: %r" % broken[:24],
+          capture.parse_items(broken, said) == [], capture.parse_items(broken, said))
+
+check("a dose absent from the sentence is dropped, not invented",
+      capture.parse_items('{"items":[{"kind":"supplement","text":"B12","dose":"5000 mcg"}]}',
+                          said) == [("supplement", "B12")])
+
+# The gate decides whether the model is worth calling, and stays generous.
+for said, want in (("I had kefir and a bowl of lentils.", True),
+                   ("Walked to the corner.", True),
+                   ("What is the capital of France?", False),
+                   ("The tunnel is down again.", False),
+                   ("She had eggs for breakfast.", False)):
+    check("gate %s: %r" % ("opens" if want else "stays shut", said[:34]),
+          capture.might_be_record(said) is want, capture.might_be_record(said))
+
 failed = results.count(False)
 print("\n%d passed, %d failed" % (len(results) - failed, failed))
 sys.exit(1 if failed else 0)
+

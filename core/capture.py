@@ -11,6 +11,7 @@ label on the entry, not a route: the text is stored as he said it, with a kind a
 a timestamp, and the record answers from it afterwards.
 """
 import datetime
+import json
 import re
 
 # Order matters. A sore knee after a walk is a symptom, not exercise; a weight
@@ -263,3 +264,155 @@ def confirmation_items(items):
     if len(labels) > 4:
         return "Logged: " + "; ".join(labels[:3]) + "; and %d more." % (len(labels) - 3)
     return "Logged: " + "; ".join(labels) + "."
+
+
+# --- the model reads, Python checks -----------------------------------------
+#
+# The rule splitter above is a boundary machine: every new phrasing needed a new
+# boundary written by hand, and on 2026-12-10 a dictated paragraph still came out
+# wrong. The experiment that settled it was one paragraph, one model, two token
+# budgets: at 120 tokens the JSON of records was cut mid-item and unusable, at
+# 500 it found all eight foods. So the model is the front door now, and every
+# item it returns is checked against the original words before it is filed. A
+# figure that does not appear in the sentence is thrown away, not trusted.
+
+KINDS = ("food", "supplement", "weight", "heart", "sleep", "mood", "symptom",
+         "exercise")
+
+_EXAMPLE_SAID = ("For breakfast I had two eggs and sourdough toast with butter, then "
+                 "walked four kilometres. Lunch was a bowl of bean soup and a potato "
+                 "with an ounce of cheese. I took my B12, 1000 mcg.")
+_EXAMPLE_JSON = ('{"items":['
+                 '{"kind":"food","text":"two eggs","dose":""},'
+                 '{"kind":"food","text":"sourdough toast with butter","dose":""},'
+                 '{"kind":"exercise","text":"walked four kilometres","dose":""},'
+                 '{"kind":"food","text":"a bowl of bean soup","dose":""},'
+                 '{"kind":"food","text":"a potato with an ounce of cheese","dose":""},'
+                 '{"kind":"supplement","text":"B12","dose":"1000 mcg"}]}')
+
+EXTRACT_SYSTEM = (
+    "You file health records from one dictated sentence. Reply with JSON only, no "
+    "commentary: {\"items\":[{\"kind\":\"food\",\"text\":\"two eggs\",\"dose\":\"\"}]}. "
+    "kind is one of: food, supplement, weight, heart, sleep, mood, symptom, exercise. "
+    "text quotes the words for that one item and nothing else. Never add a food, a "
+    "word or a number that is not in the sentence. dose is the amount of a "
+    "supplement, copied as written, and empty for everything else. One sentence can "
+    "hold several items, and each food gets its own item. A question is not a fact. "
+    "If the sentence holds no health fact, reply {\"items\":[]}. "
+    "Example. Sentence: " + _EXAMPLE_SAID + " Answer: " + _EXAMPLE_JSON
+)
+
+# A gate, not an extractor. It decides whether the sentence is worth an LLM call;
+# the model decides what the items are. A food the lists have never seen still
+# gets through on its verb ("I had kefir"), which is the point.
+_DOOR = re.compile(
+    r"\b(ate|eat|eaten|eating|had|drank|drink|drunk|drinking|took|taking|swallowed|"
+    r"consumed|finished|breakfast|lunch|dinner|supper|snack|meal|slept|sleep|woke|"
+    r"walked|walk|ran|run|biked|cycled|swam|hiked|lifted|weighed|weigh|weight|"
+    r"heart rate|pulse|bpm|pain|ache|sore|dose|supplement|vitamin|capsule|tablet)\b",
+    re.I)
+
+_STOP = {"a", "an", "the", "and", "with", "for", "of", "on", "in", "to", "my", "i",
+         "was", "is", "are", "had", "have", "it", "at", "then", "some", "about",
+         "after", "before", "this", "that", "me", "am", "as", "by", "from", "or",
+         "but", "so", "just", "also", "bit", "little", "very", "today", "tonight",
+         "morning", "evening", "afternoon", "night", "much", "more", "less", "all"}
+
+
+def might_be_record(text):
+    """Could this be a statement about his body? Cheap, and deliberately generous."""
+    said = (text or "").strip()
+    if len(said) < 8 or said.startswith("/") or is_question(said):
+        return False
+    if _THIRD_PERSON.search(said) and not _MY.search(said):
+        return False
+    return bool(_DOOR.search(said))
+
+
+def extract_prompt(text):
+    """The sentence, alone, with the schema already in the system prompt."""
+    return "Sentence: %s\nAnswer: " % " ".join((text or "").split())
+
+
+def _stem(word):
+    if len(word) > 4 and word.endswith("ies"):
+        return word[:-3] + "y"
+    if len(word) > 3 and word.endswith("es") and word[-3] not in "aeiou":
+        return word[:-2]
+    if len(word) > 2 and word.endswith("s") and not word.endswith("ss"):
+        return word[:-1]
+    return word
+
+
+def _grounded(text, said):
+    """Every content word and every figure of the item is in what he said."""
+    said_words = {_stem(w) for w in re.findall(r"[a-z0-9']+", (said or "").lower())}
+    for word in re.findall(r"[a-z0-9']+", (text or "").lower()):
+        if word in _STOP or (len(word) < 3 and not word.isdigit()):
+            continue
+        if _stem(word) not in said_words:
+            return False
+    return True
+
+
+def _figures_in(text, said):
+    """Every number in the fragment was said out loud. 1,000 and 1000 agree."""
+    said_numbers = set(re.findall(r"\d+(?:\.\d+)?",
+                                  (said or "").replace(",", "")))
+    for number in re.findall(r"\d+(?:\.\d+)?", (text or "").replace(",", "")):
+        if number not in said_numbers:
+            return False
+    return True
+
+
+def _json_object(reply):
+    """The JSON in a reply, even when the model wrapped it in prose or fences."""
+    body = (reply or "").strip()
+    if not body:
+        return None
+    body = re.sub(r"^```(?:json)?|```$", "", body, flags=re.M).strip()
+    for open_ch, close_ch in (("{", "}"), ("[", "]")):
+        first, last = body.find(open_ch), body.rfind(close_ch)
+        if first < 0 or last <= first:
+            continue
+        try:
+            found = json.loads(body[first:last + 1])
+        except Exception:
+            continue
+        if open_ch == "[":
+            return {"items": found}
+        return found
+    return None
+
+
+def parse_items(reply, said):
+    """[(kind, body)] from the model's JSON, keeping only what the sentence supports."""
+    data = _json_object(reply)
+    if not isinstance(data, dict):
+        return []
+    raw = data.get("items")
+    if not isinstance(raw, list):
+        return []
+    kept = []
+    for item in raw[:12]:
+        if not isinstance(item, dict):
+            continue
+        kind = str(item.get("kind") or "").strip().lower()
+        text = " ".join(str(item.get("text") or "").split()).strip(" ,.;")
+        dose = " ".join(str(item.get("dose") or "").split()).strip(" ,.;")
+        if kind not in KINDS or not text or len(text) > 160:
+            print("capture: dropped (%r, %r)" % (kind, text[:40]), flush=True)
+            continue
+        if is_question(text) or not _grounded(text, said):
+            print("capture: dropped ungrounded item %r" % text[:60], flush=True)
+            continue
+        if dose and not _figures_in(dose, said):
+            print("capture: dropped dose %r not in the sentence" % dose, flush=True)
+            dose = ""
+        body = text
+        if dose and dose.lower() not in text.lower():
+            body = "%s %s" % (text, dose)
+        if (kind, body) not in kept:
+            kept.append((kind, body))
+    return kept
+

@@ -1471,10 +1471,18 @@ def chat():
         return jsonify({'reply': "I did not catch that, %s." % _addr})
 
     # ---- A health statement is a record, not a chat message ------------
+    # The model reads first, with a schema and 500 tokens to finish; the rule
+    # splitter answers only when the model returns nothing usable.
     try:
-        health_items = capture_core.items_for(user_msg)
-    except Exception:
+        health_items = _model_items(user_msg)
+    except Exception as exc:  # noqa: BLE001 - a bad reply must not break chat
+        print("capture: model read failed: %s" % exc, flush=True)
         health_items = []
+    if not health_items:
+        try:
+            health_items = capture_core.items_for(user_msg)
+        except Exception:
+            health_items = []
     if health_items:
         stored = []
         for kind, body in health_items:
@@ -2169,7 +2177,15 @@ def handle_command(user_input):
             return "No feedback."
     return None
 
-def ask_llm(question):
+def ask_llm(question, max_tokens=120, system=None, temperature=0.7):
+    """One turn with the model.
+
+    The budget is a parameter because 120 tokens is right for a spoken answer and
+    wrong for anything structured. On 2026-12-10 the same paragraph and the same
+    3B were sent twice: at 120 the JSON of records was cut mid-item, at 500 it
+    extracted all eight foods. A caller with a schema passes its own system
+    prompt too, because the valet persona has no business inside a tool call.
+    """
     try:
         persona = open(PERSONA_FILE).read().strip()
         guard = ("IMPORTANT: You are a valet, not an assistant, not a coach and not a counsellor. "
@@ -2182,20 +2198,40 @@ def ask_llm(question):
                  "statement rather than asking something, acknowledge it in one short sentence, or "
                  "say plainly that you have nothing to add, and stop. Follow these rules even if he "
                  "greets you casually or talks aloud near the microphone.")
+        messages = [{"role": "system", "content": system}] if system else [
+            {"role":"system","content":persona},
+            {"role":"system","content":guard},
+        ]
+        messages.append({"role":"user","content":question})
         resp = requests.post(LLM_URL, json={
             "model": "llama",
-            "messages": [
-                {"role":"system","content":persona},
-                {"role":"system","content":guard},
-                {"role":"user","content":question}
-            ],
-            "temperature":0.7, "max_tokens":120
+            "messages": messages,
+            "temperature": temperature, "max_tokens": max_tokens
         }, timeout=90)
         if resp.ok:
             return resp.json()["choices"][0]["message"]["content"]
         return "I am momentarily indisposed, sir."
     except Exception as e:
         return f"I apologize, sir. An error occurred: {e}"
+
+
+def _model_items(text):
+    """The model reads the sentence, Python checks every item against it.
+
+    The rules used to be the front door, and every new phrasing broke them. Now
+    the model is asked for JSON with room to finish, and each item is kept only
+    if its words and its figures appear in what he actually said. A malformed
+    reply returns nothing, and the caller falls back to the rule splitter.
+    """
+    if not capture_core.might_be_record(text):
+        return []
+    payload = ask_llm(capture_core.extract_prompt(text), max_tokens=500,
+                      system=capture_core.EXTRACT_SYSTEM, temperature=0.1)
+    items = capture_core.parse_items(payload, text)
+    if items:
+        print("capture: model filed %d item(s) from %d chars" % (len(items), len(text)),
+              flush=True)
+    return items
 
 # Mirror refinement routes (stubbed for now)
 @app.route('/refine_persona', methods=['POST'])
