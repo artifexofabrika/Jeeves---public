@@ -45,10 +45,10 @@ VPN) unless it says otherwise. Suite: 38 passed before and after every restart.
 
 ## Known, not fixed
 
-- **Recall is capped at four statements.** "what did I tell you about my knee"
-  answers that he never said it, because memory keeps the last four things said
-  and my test traffic pushed the knee statements out. Next: recall also searches
-  the wellness log and, when needed, the transcript.
+- ~~Recall capped at four statements~~ Fixed 2026-12-09: recall asks the recent
+  statements, then the wellness log, then the transcript, and quotes up to two
+  with dates. "what did I tell you about my knee" now answers from 30 Nov, and a
+  question he never raised says so and names the three places it looked.
 - **The model sometimes answers where it should look.** "Bloodwork" was answered
   once from imagination before the pre-lookup existed. The lookup is now tried
   first for personal questions, but a model that ignores the contract can still
