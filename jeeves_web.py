@@ -957,6 +957,12 @@ def _about_the_conversation(low):
     return any(m in low for m in _CONVERSATION_MARKERS)
 
 
+def _transcript_path():
+    """Where the conversation is written, per tree."""
+    import os
+    return os.path.expanduser("~/.jeeves/transcript.jsonl")
+
+
 def _is_fragment(text):
     """A word or two that is not a question and not a statement."""
     said = (text or "").strip()
@@ -1420,6 +1426,17 @@ def chat():
         lake_utils.store_raw_message(user_msg)
         return jsonify({'reply': quip})
 
+    # ---- Give me that back -----------------------------------------------
+    if re.search(r"\b(repeat|say (that|it) again|what did you just say|read (that|it) back)\b",
+                 lower_msg):
+        try:
+            _prev = notes_core.previous_exchange(_transcript_path())
+        except Exception:
+            _prev = {}
+        if _prev.get("it"):
+            return jsonify({'reply': "I said: \u201c%s\u201d" % _prev["it"]})
+        return jsonify({'reply': "I have not said anything yet, sir."})
+
     # ---- A fragment is not a question -----------------------------------
     if _is_fragment(user_msg):
         try:
@@ -1431,16 +1448,19 @@ def chat():
 
     # ---- A health statement is a record, not a chat message ------------
     try:
-        health = capture_core.classify(user_msg)
+        health_items = capture_core.items_for(user_msg)
     except Exception:
-        health = None
-    if health:
-        kind, detail = health
-        try:
-            lake_utils.store_wellness_entry(capture_core.entry_text(user_msg, kind, detail), kind=kind)
-            return jsonify({'reply': capture_core.confirmation(kind, detail, user_msg)})
-        except Exception as exc:  # noqa: BLE001
-            print("capture: health statement not stored: %s" % exc, flush=True)
+        health_items = []
+    if health_items:
+        stored = []
+        for kind, body in health_items:
+            try:
+                lake_utils.store_wellness_entry(capture_core.entry_text(body), kind=kind)
+                stored.append((kind, body))
+            except Exception as exc:  # noqa: BLE001
+                print("capture: not stored (%s): %s" % (kind, exc), flush=True)
+        if stored:
+            return jsonify({'reply': capture_core.confirmation_items(stored)})
 
     for _mod in MODULES:
         try:
@@ -1868,6 +1888,15 @@ def chat():
 
     reply = ask_llm(user_msg)
     reply, _escalated = tools_core.escalate(reply, original_msg, ask=ask_llm)
+
+    # A promise is not an action. If it says it will note something, and nothing
+    # was written, it says so instead.
+    if re.search(r"\bi (will|'ll)\b.{0,30}\b(flag|note|log|record)\b", reply or "", re.I) \
+            and not _escalated:
+        reply = ("I cannot write that on my own, sir. Say flag that for tuning and "
+                 "I will put it in the notes.")
+
+
 
     # A dose that belongs to the neighbouring item is a wrong answer.
     _wrong_dose = _misattributed_dose(reply, all_context, original_msg)

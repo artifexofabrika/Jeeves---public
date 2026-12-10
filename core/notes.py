@@ -10,7 +10,7 @@ import json
 import re
 
 _PATTERNS = (
-    r"\b(queue|flag|note|save|log)\b.{0,60}\b(tuning|tune|recall)\b",
+    r"\b(queue|flag|note|save|log|mark)\b.{0,60}\b(tuning|tune|retun\w*|recall)\b",
     r"\bfor (later |future )?tuning\b",
 )
 

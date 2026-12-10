@@ -125,3 +125,111 @@ def confirmation(kind, detail, text):
         return "Logged under health (%s): %s, %s." % (kind, detail, stamp[:10])
     snippet = " ".join((text or "").split())[:90]
     return "Logged under health (%s): %s" % (kind, snippet)
+
+
+# --- a paragraph is several records ----------------------------------------
+_SUBSTANCES = ("b12", "carnitine", "alcar", "magnesium", "vitamin d", "d3", "omega",
+               "fish oil", "creatine", "zinc", "iron", "calcium", "taurine", "biotin",
+               "folate", "melatonin")
+_FOODS = ("soup", "chicken", "thigh", "bread", "sourdough", "butter", "egg", "eggs",
+          "cheese", "smoothie", "coffee", "tea", "beer", "wine", "rice", "salad",
+          "banana", "apple", "yogurt", "cereal", "toast", "sandwich", "steak", "fish",
+          "pork", "beans", "bean", "milk", "water", "shake")
+_MOVES = ("walked", "walk", "ran", "run", "bike", "cycled", "swam", "swim", "hiked",
+          "lifted", "gym", "workout", "yoga", "steps", "km", "miles")
+_SLEEPS = ("slept", "sleep", "woke", "nap", "insomnia")
+_MOODS = ("mood", "anxious", "sad", "stressed", "exhausted", "tired", "angry")
+
+_QUANTITY = (r"(?:\d|a\b|an\b|one\b|two\b|three\b|four\b|five\b|six\b|seven\b|"
+             r"eight\b|nine\b|ten\b|half\b|couple\b)")
+_SPLIT_AT = re.compile(
+    r"(?:\s+and\s+|,\s*then\s+|\s+then\s+)(?=" + _QUANTITY + "|"
+    + "|".join(_SUBSTANCES + _FOODS + _MOVES + _SLEEPS + _MOODS) + r")", re.I)
+_LEAD_IN = re.compile(
+    r"^(?:okay|so|and|also|well|now|today|this morning|tonight)\b[,\s]*"
+    r"|^(?:i am|i'm|im|i've|ive|i)\s+(?:recording|taking|had|have had|ate|drank|took|"
+    r"started)\b[,\s]*", re.I)
+_NOT_ITEM = re.compile(r"^(?:some health entries|is all|too|my health)\b", re.I)
+
+
+def _kind_of(text):
+    low = text.lower()
+    if any(w in low for w in _SUBSTANCES):
+        return "supplement"
+    if any(w in low for w in _FOODS):
+        return "food"
+    if any(w in low for w in _MOVES):
+        return "exercise"
+    if any(w in low for w in _SLEEPS):
+        return "sleep"
+    if any(w in low for w in _MOODS):
+        return "mood"
+    if re.search(r"\b(weight|weigh|weighed)\b", low):
+        return "weight"
+    return ""
+
+
+def _strip_lead(text):
+    out = text.strip(" ,;:!?")
+    previous = None
+    while previous != out:
+        previous = out
+        out = _LEAD_IN.sub("", out).strip(" ,;:!?")
+    return out
+
+
+def split_items(text):
+    """[(kind, body)] for one spoken paragraph, in the order he said them."""
+    said = " ".join((text or "").split())
+    if not said:
+        return []
+    fragments = []
+    for chunk in re.split(r"(?<=[.!?;])\s+", said):
+        for piece in _SPLIT_AT.split(chunk):
+            body = _strip_lead(piece)
+            if body and len(body) > 2 and not _NOT_ITEM.match(body):
+                fragments.append(body)
+    items = []
+    for body in fragments:
+        kind = _kind_of(body)
+        if not kind:
+            if items:
+                items[-1][1] = (items[-1][1] + ", " + body).strip(", ")
+            continue
+        items.append([kind, body])
+    return [(k, b) for k, b in items]
+
+
+def items_for(text):
+    """What to record from one utterance: several items, or none."""
+    said = (text or "").strip()
+    if not said or is_question(said):
+        return []
+    if _THIRD_PERSON.search(said) and not _MY.search(said):
+        return []
+    command = re.search(r"\b(record|log|note)\b[^.?!]*?\b(\d{2,3}(?:\.\d)?)\b", said, re.I)
+    if command and re.search(r"\b(weight|weigh|wait)\b", said, re.I):
+        return [("weight", "weight %s lb" % command.group(2))]
+    split = split_items(said)
+    if len(split) > 1:
+        return split
+    single = classify(said)
+    if not single:
+        return []
+    kind, detail = single
+    body = ("weight %s" % detail) if kind == "weight" and detail else said
+    return [(kind, body)]
+
+
+def confirmation_items(items):
+    """What was stored, as a list. Not a quote of what he said."""
+    labels = []
+    for kind, body in items:
+        short = " ".join(body.split())[:70].strip(" ,.")
+        labels.append(short if kind in ("supplement", "food", "weight") else kind + ": " + short)
+    if not labels:
+        return "Nothing to record, sir."
+    if len(labels) > 4:
+        return "Logged: " + "; ".join(labels[:3]) + "; and %d more." % (len(labels) - 3)
+    return "Logged: " + "; ".join(labels) + "."
+
