@@ -6,6 +6,7 @@ from chromadb.utils import embedding_functions
 
 from core import capture as capture_core
 from core import health as health_core
+from core import notes as notes_core
 
 app = Flask(__name__)
 
@@ -505,7 +506,7 @@ def tts():
     text = (request.args.get("text") or "").strip()
     if not text:
         return Response("no text", status=400, mimetype="text/plain")
-    text = text[:900]
+    text = _speech_text(text[:900])
     model = os.path.expanduser("~/.jeeves/voices/en_GB-alan-medium.onnx")
     piper_bin = "/home/jeeves/jeeves-env/bin/piper"
     if not (os.path.exists(model) and os.path.exists(piper_bin)):
@@ -841,6 +842,44 @@ def _strip_greeting(text):
     return t, greeted
 
 
+def _cite(hits, answer):
+    """The result whose snippet supplied the figure, or the first one."""
+    numbers = [n.strip(".,") for n in re.findall(r"\d[\d,.]*", answer or "") if n.strip(".,")]
+    for hit in hits or []:
+        snippet = str(hit.get("snippet", ""))
+        if any(n and n in snippet for n in numbers):
+            return hit
+    return (hits or [None])[0]
+
+
+def _with_source(text, hit):
+    """Name the page. A figure without a source is a rumour."""
+    if not hit:
+        return text
+    title = str(hit.get("title", "")).strip()
+    url = str(hit.get("url", "")).strip()
+    if title and url:
+        return text + " Source: " + title + ", " + url
+    if title or url:
+        return text + " Source: " + (title or url)
+    return text
+
+
+_MONEY = re.compile(r"\$(\d[\d,]*(?:\.\d{1,2})?)")
+
+
+def _speech_text(text):
+    """6,238 dollars, not dollars 6,238. Speech only; the text keeps the sign."""
+    def repl(m):
+        amount = m.group(1)
+        if "." in amount:
+            whole, cents = amount.split(".", 1)
+            cents = (cents + "0")[:2]
+            return "%s dollars and %s cents" % (whole, cents)
+        return "%s dollars" % amount
+    return _MONEY.sub(repl, text or "")
+
+
 def _weather_place(text):
     """The place out of a weather question, or empty if it did not name one.
 
@@ -1115,6 +1154,15 @@ def chat():
         return jsonify({'reply': _calorie_answer()})
 
     # ---- Let loaded modules claim the message first --------------------
+    # ---- A request to tune goes into a file that exists -----------------
+    if notes_core.is_note_request(original_msg):
+        try:
+            note_path = os.path.expanduser("~/.jeeves/tuning-notes.jsonl")
+            total = notes_core.record(note_path, original_msg)
+            return jsonify({'reply': "Noted in tuning-notes.jsonl, sir, %d in the file." % total})
+        except Exception as exc:  # noqa: BLE001
+            return jsonify({'reply': "I could not write that note: %s" % type(exc).__name__})
+
     # ---- A figure question reads the record, not the model --------------
     _trend_words = ("trend", "doing", "average", "lately", "recently", "this month",
                     "these days", "how am i")
@@ -1301,7 +1349,8 @@ def chat():
                 "From the web, not your records. I found sources, sir, but none of them states "
                 "the answer plainly enough for me to repeat it, and I will not guess at it."
             )})
-        return jsonify({'reply': "From the web, not your records. " + answer})
+        return jsonify({'reply': "From the web, not your records. "
+                       + _with_source(answer, _cite(hits, answer))})
     if ("add to wellness" not in lower_msg) and any(
             k in lower_msg for k in ("health data", "wellness", "food intake",
                                      "what do you record", "do you record",

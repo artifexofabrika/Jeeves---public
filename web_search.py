@@ -53,6 +53,7 @@ def _brave_search(query, max_results=3):
         for item in data.get("web", {}).get("results", []):
             results.append({
                 "title": item.get("title", ""),
+                "url": item.get("url", ""),
                 "snippet": item.get("description", "")[:500]
             })
         return results
@@ -81,6 +82,7 @@ def _ddg_search(query, max_results=3):
             for r in DDGS().text(query, max_results=max_results, backend=backend):
                 results.append({
                     "title": r.get("title", ""),
+                    "url": r.get("href") or r.get("url") or "",
                     "snippet": (r.get("body") or r.get("snippet") or "")[:300],
                 })
             if results:
