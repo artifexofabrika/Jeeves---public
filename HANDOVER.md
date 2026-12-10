@@ -1,3 +1,5 @@
+> Superseded by **HANDOVER-2026-12-10.md** in this directory, which is the current state.
+
 # Handover — how to work on Jeeves
 
 Read `PHILOSOPHY.md` first (what it is and what it must never do), then `project-delta.md`
