@@ -7,6 +7,7 @@ from chromadb.utils import embedding_functions
 from core import capture as capture_core
 from core import health as health_core
 from core import notes as notes_core
+from core import quotes as quotes_core
 
 app = Flask(__name__)
 
@@ -1227,6 +1228,14 @@ def chat():
             return jsonify({'reply': "Noted in tuning-notes.jsonl, sir, %d in the file." % total})
         except Exception as exc:  # noqa: BLE001
             return jsonify({'reply': "I could not write that note: %s" % type(exc).__name__})
+
+    # ---- A price is a number, from the market, before any search ---------
+    try:
+        market = quotes_core.answer(user_msg)
+        if market:
+            return jsonify({'reply': market})
+    except Exception as exc:  # noqa: BLE001
+        print("quotes: %s" % exc, flush=True)
 
     # ---- A figure question reads the record, not the model --------------
     _trend_words = ("trend", "doing", "average", "lately", "recently", "this month",
