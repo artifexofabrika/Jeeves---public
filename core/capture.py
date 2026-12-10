@@ -18,6 +18,9 @@ import re
 _KINDS = (
     ("weight", re.compile(
         r"\b(weight|weigh|weighed|weighing)\b|\b\d{2,3}(?:\.\d)?\s*(?:lb|lbs|pounds|kg)\b", re.I)),
+    ("heart", re.compile(
+        r"\b(?:heart rate|pulse|resting hr|hr)\b|\b\d{2,3}\s*(?:bpm|beats?\s+(?:a|per)\s+minute)\b",
+        re.I)),
     ("supplement", re.compile(
         r"\b(supplement|vitamin|b12|omega|fish oil|carnitine|magnesium|creatine|"
         r"dose|dosage|capsule|tablet|mg|mcg|iu)\b", re.I)),
@@ -99,9 +102,18 @@ def classify(text):
         return "weight", "%s lb" % m.group(2)
 
     for kind, pattern in _KINDS:
-        if pattern.search(said):
-            detail = _weight_detail(said) if kind == "weight" else ""
-            return kind, detail
+        if not pattern.search(said):
+            continue
+        detail = _weight_detail(said) if kind == "weight" else ""
+        if kind == "heart":
+            found = re.search(
+                r"\b(\d{2,3})\s*(?:bpm|beats?\s+(?:a|per)\s+minute)\b", said, re.I)
+            if not found:
+                found = re.search(
+                    r"\b(?:heart rate|pulse|resting hr|hr)\b\D{0,30}?(\d{2,3})\b",
+                    said, re.I)
+            detail = ("heart rate %s bpm" % found.group(1)) if found else ""
+        return kind, detail
     return None
 
 
@@ -175,6 +187,9 @@ def _kind_of(text):
         return "sleep"
     if any(w in low for w in _MOODS):
         return "mood"
+    if re.search(r"\b(\d{2,3})\s*(?:bpm|beats?\s+(?:a|per)\s+minute)\b", low) \
+            or re.search(r"\b(?:heart rate|pulse|resting hr)\b", low):
+        return "heart"
     if re.search(r"\b(weight|weigh|weighed)\b", low):
         return "weight"
     return ""
@@ -232,7 +247,8 @@ def items_for(text):
     if not single:
         return []
     kind, detail = single
-    body = ("weight %s" % detail) if kind == "weight" and detail else said
+    # Store the figure, not the sentence, for anything measured.
+    body = detail if (kind in ("weight", "heart") and detail) else said
     return [(kind, body)]
 
 

@@ -90,7 +90,10 @@ def _weight_of(body, parsed):
 
 
 def _heart_of(body, parsed):
-    m = _HEART.search(body)
+    # "72 bpm" is unambiguous; the loose pattern can catch the hour in "at 7".
+    m = re.search(r"\b(\d{2,3})\s*(?:bpm|beats?\s+(?:a|per)\s+minute)\b", body or "", re.I)
+    if not m:
+        m = _HEART.search(body)
     if not m:
         return None
     bpm = int(m.group(1))
