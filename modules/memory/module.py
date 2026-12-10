@@ -12,6 +12,8 @@ without help, and lines he actually wrote cannot be wrong.
 """
 import datetime
 import json
+
+import config
 import os
 import threading
 
@@ -140,6 +142,78 @@ def clear_transcript():
         pass
 
 
+def _search_wellness(terms, entries=None):
+    """Dated wellness lines that mention the terms."""
+    if entries is None:
+        try:
+            import modules.wellness.module as wellness
+            entries = wellness.recent_entries(200)
+        except Exception:
+            entries = []
+    out = []
+    for entry in entries or []:
+        low = (entry or "").lower()
+        score = sum(1 for t in set(terms) if t in low)
+        if not score:
+            continue
+        when = (entry or "")[:10] if (entry or "")[:4].isdigit() else ""
+        body = (entry or "")[17:] if when and len(entry) > 17 else (entry or "")
+        out.append((score, body.strip(), when))
+    return out
+
+
+def _search_transcript(terms, path=None, limit=600):
+    """His own lines from the transcript, newest last."""
+    if path is None:
+        try:
+            path = config.data_path("transcript.jsonl")
+        except Exception:
+            return []
+    try:
+        with open(path) as f:
+            lines = f.readlines()[-limit:]
+    except OSError:
+        return []
+    out = []
+    for raw in lines:
+        try:
+            record = json.loads(raw)
+        except ValueError:
+            continue
+        if record.get("r") != "user":
+            continue
+        body = (record.get("x") or "").strip()
+        if len(body) < 5:
+            continue
+        score = sum(1 for t in set(terms) if t in body.lower())
+        if score:
+            out.append((score, body, (record.get("t") or "")[:10]))
+    return out
+
+
+def compose(hits, how_many=2):
+    """One or two dated quotes, best first, without repeating itself."""
+    ordered = sorted(hits, key=lambda item: -item[0])
+    said, seen = [], set()
+    for score, body, when in ordered:
+        key = " ".join((body or "").lower().split())[:80]
+        if key in seen:
+            continue
+        seen.add(key)
+        said.append(((body or "")[:180].strip(), when))
+        if len(said) >= how_many:
+            break
+    if not said:
+        return ""
+    first, first_when = said[0]
+    reply = "You told me" + ((" on " + first_when) if first_when else "") + ": \u201c" + first + "\u201d"
+    if len(said) > 1:
+        second, second_when = said[1]
+        reply += ". You also said" + ((" on " + second_when) if second_when else "") + \
+                 ": \u201c" + second + "\u201d"
+    return reply + "."
+
+
 def recent_statements():
     return list(_load().get("recent") or [])
 
@@ -257,19 +331,20 @@ class Memory(Module):
                 "me", "my", "i", "that", "this", "was", "were", "is", "are", "do",
                 "remember", "remind", "of", "and", "to", "a", "an"}
         terms = [w for w in re.findall(r"[a-z0-9]+", low) if w not in stop and len(w) > 2]
-        lines = recent_statements()
         hits = []
-        for line in lines:
-            l = line.lower()
-            score = sum(1 for t in set(terms) if t in l)
+        for line in recent_statements():
+            score = sum(1 for t in set(terms) if t in line.lower())
             if score:
-                hits.append((score, line))
+                hits.append((score, line, ""))
+        # The four kept for the prompt are not the whole record.
         if not hits:
-            return ("You have not told me anything about that, sir. I keep the last few things "
-                    "you say, and none of them mention it.")
-        hits.sort(key=lambda x: -x[0])
-        best = hits[0][1]
-        return f"You told me: \u201c{best}\u201d"
+            hits.extend(_search_wellness(terms))
+        if not hits:
+            hits.extend(_search_transcript(terms))
+        if not hits:
+            return ("You have not told me anything about that, sir. I looked in the recent "
+                    "statements, the wellness log and the transcript.")
+        return compose(hits)
 
     def capture(self, text, reply):
         if not text or not _worth_keeping(text):
