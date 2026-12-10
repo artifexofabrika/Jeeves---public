@@ -232,6 +232,41 @@ def _figures(text):
     return out
 
 
+_MONTHS = ("january", "february", "march", "april", "may", "june", "july",
+           "august", "september", "october", "november", "december")
+
+_RESULT_WORDS = ("normal", "within range", "within normal", "results show", "your results",
+                 "your levels", "all clear", "no concerns", "nothing concerning")
+
+
+def _dates_in(text):
+    found = set(re.findall(r"\d{4}-\d{2}-\d{2}", text or ""))
+    found |= {m.lower() for m in re.findall(
+        r"\b(" + "|".join(_MONTHS) + r")\b", text or "", re.I)}
+    return found
+
+
+def _unsupported_claims(reply, context):
+    """Specifics in the reply that the supplied context does not contain."""
+    body = reply or ""
+    if not (context or "").strip():
+        if re.search(r"\d", body):
+            return ["figure with no records supplied"]
+        for word in _RESULT_WORDS:
+            if word in body.lower():
+                return [word]
+        return []
+    bad = []
+    for number in re.findall(r"\d[\d,.]*", body):
+        trimmed = number.strip(".,")
+        if trimmed and trimmed not in context:
+            bad.append(trimmed)
+    for date in _dates_in(body):
+        if date.lower() not in (context or "").lower():
+            bad.append(date)
+    return bad
+
+
 def _unsupported_figures(reply, context, question=""):
     """Figures in the reply that appear nowhere in what was supplied."""
     allowed = _figures(context) | _figures(question)
@@ -1732,6 +1767,23 @@ def chat():
 
     reply = ask_llm(user_msg)
     reply, _escalated = tools_core.escalate(reply, original_msg, ask=ask_llm)
+
+    # A claim about him needs something behind it. One repair, then honesty.
+    if not _escalated and (is_personal or all_context):
+        unsupported = _unsupported_claims(reply, all_context)
+        if unsupported:
+            repaired = ask_llm(
+                "Rewrite the answer below so that every figure, date and result it "
+                "mentions appears in the records. If the records do not contain the "
+                "answer, reply with exactly: NOT IN RECORDS\n\nRECORDS:\n"
+                + (all_context or "(none)") + "\n\nANSWER:\n" + reply)
+            repaired = (repaired or "").strip()
+            if (not repaired or repaired.upper().startswith("NOT IN RECORDS")
+                    or _unsupported_claims(repaired, all_context)):
+                reply = ("I can only go by what is in your records, sir, and I cannot "
+                         "find that in them.")
+            else:
+                reply = repaired
 
     # Grounding check: a figure the records do not contain is an invented fact,
     # whether it came from the model's weights or a neighbouring document.
