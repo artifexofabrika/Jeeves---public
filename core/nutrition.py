@@ -48,6 +48,9 @@ def _number_before(text, at):
     if "and a half" in window:
         window = window.replace("and a half", " ")
         extra = 0.5
+    # "half a tablespoon of butter" is half of one, and the unit pass below
+    # would otherwise read the "a" and charge a whole tablespoon.
+    window = re.sub(r"\bhalf\s+(?:a|an)\b", "0.5 ", window)
     # The quantity for this food comes after the last connector, so butter in
     # "two pieces of bread with butter" is one tablespoon, not two.
     mark = None
@@ -78,6 +81,15 @@ def _number_before(text, at):
 
 def estimates(body):
     """[(kcal, label)] for every food named in one logged line."""
+    return [(value, label) for value, label, _ in estimates_keyed(body)]
+
+
+def estimates_keyed(body):
+    """[(kcal, label, food)] for every food named in one logged line.
+
+    The third field names the food, so a day described twice can be merged per
+    food instead of per line.
+    """
     low = " " + (body or "").lower() + " "
     out = []
     used = []
@@ -92,7 +104,7 @@ def estimates(body):
             if qty in used and qty > 1:
                 qty = 1.0
             used.append(qty)
-            out.append((round(qty * per), "%s %g %s" % (word, qty, portion)))
+            out.append((round(qty * per), "%s %g %s" % (word, qty, portion), word))
             break
     return out
 
@@ -117,6 +129,44 @@ def total(bodies):
         else:
             unpriced.append((body or "").strip()[:60])
     return kcal, priced, unpriced
+
+
+def latest_per_food(rows):
+    """rows: [(stamp, body)] -> (kcal, priced parts, unpriced bodies).
+
+    One statement per food per day, the newest one wins. His 15:09 and 17:56
+    paragraphs describe the same day, so a per-line total read 1,852 when the
+    truth was nearer 1,580. Merge per food and the overlap collapses; a food
+    named only once survives, which is what a per-line dedupe got wrong when it
+    took the potato and the cheese with it.
+    """
+    newest = {}
+    order = []
+    unpriced = []
+    for stamp, body in rows or []:
+        parts = estimates_keyed(body)
+        if not parts:
+            if body not in unpriced:
+                unpriced.append(body)
+            continue
+        for value, label, food in parts:
+            if food not in newest:
+                order.append(food)
+            seen = newest.get(food)
+            # Newer wins. When two mentions share a minute, and his paragraphs
+            # do, the fuller statement wins, so "an ounce and a half of cheese"
+            # is not displaced by the ounce inside "a potato with an ounce of
+            # cheese". Ties are then deterministic, not a matter of row order.
+            if seen is None or (stamp or "") > (seen[0] or "") \
+                    or ((stamp or "") == (seen[0] or "") and value > seen[1]):
+                newest[food] = (stamp, value, label)
+    kcal = 0
+    priced = []
+    for food in order:
+        _, value, label = newest[food]
+        kcal += value
+        priced.append("%s %d" % (label, value))
+    return kcal, priced, [b for b in unpriced if b.strip()]
 
 
 def dedupe_identical(rows):

@@ -892,15 +892,23 @@ def _calorie_answer():
         else:
             bodies.append(body)
     if bodies:
-        # The same day described twice must not count twice.
+        # The same day described twice must not count twice, and the dedupe is
+        # per food, not per line: on 2026-12-10 the 15:09 and 17:56 paragraphs
+        # overlapped, so the total read 1,852 when it was nearer 1,580. A
+        # per-line version cost the potato and its cheese, which was worse.
         stamped = []
         for entry in entries:
             body = entry.split(": ", 1)[-1]
             if re.search(r"\d{2,4}\s*(?:calories|cal|kcal)", body, flags=re.I):
                 continue
             stamped.append((entry[:16], body))
-        bodies = nutrition.dedupe_identical(stamped)
-    estimated, priced, unpriced = nutrition.total(bodies) if bodies else (0, [], [])
+        estimated, priced, unpriced = nutrition.latest_per_food(stamped)
+    else:
+        estimated, priced, unpriced = 0, [], []
+    if stated:
+        # A total he repeats is one total. Two identical figures in one day are
+        # the same sentence said twice, not two meals.
+        stated = list(dict.fromkeys(stated))
     if not stated and not estimated:
         return ("Nothing you have told me today can be priced, sir, so I have no total "
                 "and I will not invent one.")
