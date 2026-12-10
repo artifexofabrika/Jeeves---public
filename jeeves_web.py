@@ -652,6 +652,8 @@ def modules_api():
                     for m in sorted(MODULES, key=lambda x: getattr(x, "order", 100))])
 
 LIVE_FACT_WORDS = ("price", "cost", "exchange rate", "how much is", "how much are",
+                   "trading at", "trades at", "going for", "sell for", "selling for",
+                   "asking price", "list price", "shares of", "ticker",
                    "worth", "weather", "forecast", "news", "headline", "score",
                    "who won", "stock price", "share price", "quote", "market price",
                    "spot price")
@@ -842,6 +844,65 @@ def _strip_greeting(text):
     return t, greeted
 
 
+_CONVERSATION_MARKERS = (
+    "you should say", "when you're talking", "when you are talking", "you should report",
+    "grammatically", "do you understand", "i need you to", "your source", "you said",
+    "how do you say", "pronounce", "that is not what i", "not what i am saying",
+    "not what i'm saying", "repeat that", "say it as",
+)
+
+
+def _about_the_conversation(low):
+    """Is he talking about how it speaks, rather than asking about the world?"""
+    return any(m in low for m in _CONVERSATION_MARKERS)
+
+
+def _is_fragment(text):
+    """A word or two that is not a question and not a statement."""
+    said = (text or "").strip()
+    if not said:
+        return True
+    words = re.findall(r"[A-Za-z']+", said)
+    if len(words) == 1 and words[0].lower() in ("hi", "ok", "no", "yes"):
+        return False
+    if len(said) < 3:
+        return True
+    if len(words) == 1 and len(words[0]) <= 2:
+        return True
+    return False
+
+
+_STOP = {"the", "and", "for", "with", "that", "this", "what", "when", "where", "which",
+         "who", "how", "much", "many", "today", "now", "please", "tell", "give", "find",
+         "about", "from", "into", "your", "you", "are", "was", "were", "will", "would",
+         "could", "should", "there", "their", "them", "they", "have", "has", "does"}
+
+
+def _relevant(hits, query):
+    """Results that share a content word with the question, best first."""
+    terms = {w for w in re.findall(r"[a-z0-9]+", (query or "").lower())
+             if len(w) > 3 and w not in _STOP}
+    if not terms:
+        return list(hits or [])
+    scored = []
+    for hit in hits or []:
+        text = (str(hit.get("title", "")) + " " + str(hit.get("snippet", ""))).lower()
+        score = sum(1 for term in terms if term in text)
+        if score:
+            scored.append((score, hit))
+    scored.sort(key=lambda pair: -pair[0])
+    return [hit for _, hit in scored]
+
+
+_FIGURE_ASKS = ("price", "cost", "worth", "how much is", "how much are", "trading at",
+                "trades at", "going for", "sell for", "rate", "quote")
+
+
+def _wants_figure(low):
+    """Did he ask for a number, rather than for a page about one?"""
+    return any(k in (low or "") for k in _FIGURE_ASKS)
+
+
 def _cite(hits, answer):
     """The result whose snippet supplied the figure, or the first one."""
     numbers = [n.strip(".,") for n in re.findall(r"\d[\d,.]*", answer or "") if n.strip(".,")]
@@ -858,6 +919,10 @@ def _with_source(text, hit):
         return text
     title = str(hit.get("title", "")).strip()
     url = str(hit.get("url", "")).strip()
+    # Some results carry a provider redirect rather than an address. Name the
+    # page and leave the redirect out; a link nobody can type is not a source.
+    if url and not url.startswith("http"):
+        url = ""
     if title and url:
         return text + " Source: " + title + ", " + url
     if title or url:
@@ -1183,6 +1248,15 @@ def chat():
             lake_utils.store_raw_message(user_msg)
             return jsonify({'reply': quoted})
 
+    # ---- A fragment is not a question -----------------------------------
+    if _is_fragment(user_msg):
+        try:
+            from modules.settings.module import identity
+            _addr = identity().get("user_address") or "sir"
+        except Exception:
+            _addr = "sir"
+        return jsonify({'reply': "I did not catch that, %s." % _addr})
+
     # ---- A health statement is a record, not a chat message ------------
     try:
         health = capture_core.classify(user_msg)
@@ -1278,7 +1352,8 @@ def chat():
     search_intent = any(v in lower_msg for v in (
         "search", "look up", "lookup", "google", "find online", "look online"))
     is_personal = any(kw in lower_msg for kw in PERSONAL_KEYWORDS)
-    live_fact = (not is_personal) and any(w in lower_msg for w in LIVE_FACT_WORDS)
+    live_fact = (not is_personal) and not _about_the_conversation(lower_msg) \
+        and any(w in lower_msg for w in LIVE_FACT_WORDS)
 
     if capability_q:
         if web_on:
@@ -1315,6 +1390,12 @@ def chat():
                         query = simpler
         except Exception as exc:  # noqa: BLE001
             return jsonify({'reply': "Search failed: " + type(exc).__name__ + "."})
+        hits = _relevant(hits, query)
+        # A price lives in the part of a snippet that carries a number.
+        if _wants_figure(query):
+            FIGURES_FIRST = [h for h in hits if re.search(r"\d", str(h.get("snippet", "")))]
+            if FIGURES_FIRST:
+                hits = FIGURES_FIRST[:3]
         if not hits:
             return jsonify({'reply': (
                 "I searched the web for " + query + " and got nothing back, sir. That is the "
@@ -1333,7 +1414,7 @@ def chat():
         # sentence holding the figure ("the current price of gold is ...").
         def _clean(hit):
             text = str(hit.get("snippet", "")).strip()
-            return text[:280]
+            return text[:520]
 
         context = "\n".join(str(i) + ". " + _clean(h) for i, h in enumerate(hits, 1))
         answer_prompt = (
@@ -1349,6 +1430,10 @@ def chat():
                 "From the web, not your records. I found sources, sir, but none of them states "
                 "the answer plainly enough for me to repeat it, and I will not guess at it."
             )})
+        if _wants_figure(query) and not re.search(r"\d", answer or ""):
+            return jsonify({'reply': (
+                "From the web, not your records. I found pages, sir, but none of them "
+                "states a figure I can repeat, and I will not invent one.")})
         return jsonify({'reply': "From the web, not your records. "
                        + _with_source(answer, _cite(hits, answer))})
     if ("add to wellness" not in lower_msg) and any(
