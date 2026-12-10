@@ -13,6 +13,20 @@ from core import tools as tools_core
 
 app = Flask(__name__)
 
+@app.after_request
+def _no_store(response):
+    """Never let a browser keep yesterday's page or script.
+
+    An appliance on the local network costs nothing to re-fetch, and a cached page
+    is how an installed app sat on an old build and kept an old name.
+    """
+    if response.mimetype in ("text/html", "application/javascript", "text/css",
+                             "application/manifest+json"):
+        response.headers["Cache-Control"] = "no-store, max-age=0"
+    return response
+
+
+
 LLM_URL = config.LLM_URL
 MIRROR_LOG = config.MIRROR_LOG
 PERSONA_FILE = config.PERSONA_FILE
@@ -245,6 +259,49 @@ def _dates_in(text):
     found |= {m.lower() for m in re.findall(
         r"\b(" + "|".join(_MONTHS) + r")\b", text or "", re.I)}
     return found
+
+
+_SUBSTANCES = ("alcar", "carnitine", "b12", "fish oil", "omega-3", "magnesium",
+               "vitamin d", "d3", "taurine", "creatine", "zinc", "iron", "calcium",
+               "biotin", "folate")
+_SUBSTANCE_ALIASES = {"carnitine": ("alcar", "acetyl"), "alcar": ("carnitine", "acetyl"),
+                      "b12": ("cobalamin",), "omega-3": ("fish oil",), "fish oil": ("omega-3",)}
+
+
+def _misattributed_dose(reply, context, question):
+    """A dose in the reply must belong to the substance asked about.
+
+    The owner is the nearest substance name before the figure, because a table row
+    puts several substances and several doses in one line.
+    """
+    low_q = (question or "").lower()
+    asked = [s for s in _SUBSTANCES if s in low_q]
+    if not asked:
+        return ""
+    match = re.search(r"(\d[\d,]*(?:\.\d+)?)\s*(mg|mcg|\u00b5g|iu|g)\b", reply or "", re.I)
+    if not match:
+        return ""
+    number = match.group(1)
+    wanted = set(asked)
+    for word in asked:
+        wanted.update(_SUBSTANCE_ALIASES.get(word, ()))
+
+    names = set(_SUBSTANCES) | {a for v in _SUBSTANCE_ALIASES.values() for a in v}
+    seen_owner = ""
+    for line in (context or "").splitlines():
+        for at in [i for i in range(len(line)) if line.startswith(number, i)]:
+            before = line[:at].lower()
+            owner, owner_at = "", -1
+            for name in names:
+                pos = before.rfind(name)
+                if pos > owner_at:
+                    owner, owner_at = name, pos
+            if owner and (owner in wanted or any(w in owner for w in wanted)):
+                return ""
+            seen_owner = seen_owner or owner
+    if number in (context or "") and seen_owner:
+        return number
+    return ""
 
 
 def _unsupported_claims(reply, context):
@@ -1809,6 +1866,14 @@ def chat():
 
     reply = ask_llm(user_msg)
     reply, _escalated = tools_core.escalate(reply, original_msg, ask=ask_llm)
+
+    # A dose that belongs to the neighbouring item is a wrong answer.
+    _wrong_dose = _misattributed_dose(reply, all_context, original_msg)
+    if _wrong_dose:
+        _named = [s for s in _SUBSTANCES if s in (original_msg or "").lower()]
+        _label = _named[0].upper() if _named else "it"
+        reply = ("%s is listed in your supplements, sir, but no dose for it is "
+                 "recorded." % _label)
 
     # A claim about him needs something behind it. One repair, then honesty.
     if not _escalated and (is_personal or all_context):
