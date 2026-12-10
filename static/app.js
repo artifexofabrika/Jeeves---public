@@ -26,7 +26,21 @@ renderSpeaker();
 // Install to the home screen. The service worker caches nothing; it is here
 // only because a browser will not offer to install a site without one.
 if ("serviceWorker" in navigator) {
-  navigator.serviceWorker.register("/sw.js").catch(function () {});
+  // updateViaCache none: always check sw.js itself, never a cached copy.
+  navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" }).then(function (reg) {
+    function check() { try { reg.update(); } catch (e) {} }
+    check();
+    document.addEventListener("visibilitychange", function () {
+      if (document.visibilityState === "visible") { check(); }
+    });
+    reg.addEventListener("updatefound", function () {
+      var fresh = reg.installing;
+      if (!fresh) { return; }
+      fresh.addEventListener("statechange", function () {
+        if (fresh.state === "activated") { window.location.reload(); }
+      });
+    });
+  }).catch(function () {});
 }
 var voice = null;
 
@@ -231,7 +245,15 @@ function listenOnce() {
   }
   tr("listenOnce, busy=" + busy);
   if (busy) { tr("dropped: busy"); return; }
-  if (recorder && recorder.state === "recording") { tr("dropped: already recording"); return; }
+  if (recorder && recorder.state === "recording") {
+    // A recorder that never fired onstop used to swallow every later press.
+    // Stop it, throw it away, and start a fresh one.
+    tr("recorder already recording; forcing a restart");
+    try { recorder.onstop = null; recorder.stop(); } catch (e) {}
+    recorder = null;
+    setTimeout(listenOnce, 300);
+    return;
+  }
   if (q.blur) { q.blur(); }
   navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
     tr("microphone granted");

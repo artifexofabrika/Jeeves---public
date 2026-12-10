@@ -376,12 +376,12 @@ def self_knowledge():
 LOGIN_HTML = """<!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Jeeves</title>
+<title>{{ name }}</title>
 <link rel="icon" type="image/png" href="/favicon.png">
 <meta name="theme-color" content="#16161a">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
-<meta name="apple-mobile-web-app-title" content="Jeeves">
+<meta name="apple-mobile-web-app-title" content="{{ name }}">
 <link rel="apple-touch-icon" href="/icon-192.png">
 <link rel="manifest" href="/manifest.webmanifest">
 <style>
@@ -397,7 +397,7 @@ LOGIN_HTML = """<!DOCTYPE html>
  .err { color:#f0c7c9; font-size:13px; min-height:18px; margin-bottom:6px; }
 </style></head><body>
 <form method="post" action="/login">
-  <h1>Jeeves</h1>
+  <h1>{{ name }}</h1>
   <p>Private. Password required.</p>
   <div class="err">{{ error }}</div>
   <input type="password" name="password" autofocus autocomplete="current-password" placeholder="Password">
@@ -453,7 +453,12 @@ def login():
             else:
                 jeeves_auth.record_failure(ip)
                 error = "Incorrect password."
-    return render_template_string(LOGIN_HTML, error=error)
+    try:
+        from modules.settings.module import identity
+        brand = identity().get("self_name") or "Jeeves"
+    except Exception:
+        brand = "Jeeves"
+    return render_template_string(LOGIN_HTML, error=error, name=brand)
 
 @app.route("/logout")
 def logout():
@@ -1220,7 +1225,8 @@ def service_worker():
     body = ("self.addEventListener('install', function (e) { self.skipWaiting(); });\n"
             "self.addEventListener('activate', function (e) { e.waitUntil(self.clients.claim()); });\n"
             "self.addEventListener('fetch', function (e) { e.respondWith(fetch(e.request)); });\n")
-    return Response(body, mimetype="application/javascript")
+    return Response(body, mimetype="application/javascript",
+                    headers={"Cache-Control": "no-store, max-age=0"})
 
 
 @app.route('/app.css')
@@ -1283,7 +1289,7 @@ def chat():
     if notes_core.is_note_request(original_msg):
         try:
             note_path = os.path.expanduser("~/.jeeves/tuning-notes.jsonl")
-            total = notes_core.record(note_path, original_msg)
+            total = notes_core.record(note_path, original_msg, transcript_path=os.path.expanduser("~/.jeeves/transcript.jsonl"))
             return jsonify({'reply': "Noted in tuning-notes.jsonl, sir, %d in the file." % total})
         except Exception as exc:  # noqa: BLE001
             return jsonify({'reply': "I could not write that note: %s" % type(exc).__name__})
@@ -1336,7 +1342,7 @@ def chat():
     if health:
         kind, detail = health
         try:
-            lake_utils.store_wellness_entry(capture_core.entry_text(user_msg), kind=kind)
+            lake_utils.store_wellness_entry(capture_core.entry_text(user_msg, kind, detail), kind=kind)
             return jsonify({'reply': capture_core.confirmation(kind, detail, user_msg)})
         except Exception as exc:  # noqa: BLE001
             print("capture: health statement not stored: %s" % exc, flush=True)

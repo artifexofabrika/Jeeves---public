@@ -39,6 +39,10 @@ _KINDS = (
         r"salad|soup|cheese|yogurt|fruit|banana|apple)\b", re.I)),
 )
 
+_QUESTION_ANYWHERE = ("do you know", "did i", "which came", "what is", "what are",
+                     "what was", "how do", "how does", "why do", "why does", "can you",
+                     "could you", "do i ", "have i ")
+
 _QUESTION_START = ("what", "how", "am", "is", "are", "was", "were", "do", "does",
                    "did", "can", "could", "should", "would", "which", "who", "when",
                    "where", "why", "have", "has")
@@ -54,6 +58,8 @@ def is_question(text):
     if not low:
         return False
     if low.split()[0].strip(",.!:;") in _QUESTION_START:
+        return True
+    if any(k in low for k in _QUESTION_ANYWHERE):
         return True
     return "?" in low and not low.startswith(("i", "my", "we"))
 
@@ -87,6 +93,11 @@ def classify(text):
         return None
     if _THIRD_PERSON.search(said) and not _MY.search(said):
         return None
+    # "record today's wait as 239.2": a recording word, a figure, a body word.
+    m = re.search(r"\b(record|log|note)\b[^.?!]*?\b(\d{2,3}(?:\.\d)?)\b", said, re.I)
+    if m and re.search(r"\b(weight|weigh|wait|weighed)\b", said, re.I):
+        return "weight", "%s lb" % m.group(2)
+
     for kind, pattern in _KINDS:
         if pattern.search(said):
             detail = _weight_detail(said) if kind == "weight" else ""
@@ -94,10 +105,17 @@ def classify(text):
     return None
 
 
-def entry_text(text):
-    """The line as it is stored: dated first, because the figure is quoted."""
+def entry_text(text, kind=None, detail=None):
+    """The line as it is stored: dated first, because the figure is quoted.
+
+    A command is converted to the record it creates, so a later question quotes
+    "weight 239.2 lb" rather than "record today's weight as 239.2".
+    """
     stamp = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
-    return "%s: %s" % (stamp, " ".join((text or "").split()))
+    body = " ".join((text or "").split())
+    if kind == "weight" and detail:
+        body = "weight %s" % detail
+    return "%s: %s" % (stamp, body)
 
 
 def confirmation(kind, detail, text):
