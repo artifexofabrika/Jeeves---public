@@ -862,38 +862,62 @@ def _addressed(text):
 
 
 def _calorie_answer():
-    """Sum the calories he actually stated, and nothing else.
+    """Calories today: what he stated, plus what common portions come to.
 
-    The 3B answered "2,915 calories" for a day of four eggs, two ounces of
-    cheese, a smoothie and two cups of bean soup — roughly a thousand too high,
-    and then could not explain the figure. Arithmetic over his own words is
-    deterministic work, so it does not go near the model. An item logged without
-    a calorie figure is named as uncounted rather than estimated.
+    Arithmetic over his words, and arithmetic over a table of ordinary portions. The
+    two are reported apart, because an estimate must never look like a measurement,
+    and anything the table does not know is named rather than guessed at.
     """
     import modules.wellness.module as wellness
+    import core.nutrition as nutrition
     today = datetime.datetime.now().strftime("%Y-%m-%d")
-    entries = [e for e in (wellness.recent_entries(80) or []) if e and e.startswith(today)]
+    # Only food is food. Supplements and a weight reading are not calories.
+    try:
+        import lake_utils
+        _col = lake_utils.lake_collection("memory_lake")
+        _got = _col.get(where={"filename": "wellness_log.txt"}, limit=600)
+        _rows = list(zip(_got.get("metadatas") or [], _got.get("documents") or []))
+        entries = [d for m, d in _rows
+                   if d and d.startswith(today) and (m or {}).get("kind") in ("food", None)]
+    except Exception:
+        entries = [e for e in (wellness.recent_entries(80) or []) if e and e.startswith(today)]
     if not entries:
         return "I have nothing logged today, sir, so there is no total to give."
-    stated, uncounted = [], []
+    stated, unpriced_input, bodies = [], [], []
     for entry in entries:
         body = entry.split(": ", 1)[-1]
         found = re.findall(r"(\d{2,4})\s*(?:calories|cal|kcal)", body, flags=re.I)
         if found:
             stated.extend(int(n) for n in found)
         else:
-            uncounted.append(body[:120])
-    if not stated:
-        return ("Nothing you have told me today carries a calorie figure, sir, so I cannot give "
-                "you a total. I will not estimate one.")
-    total = sum(stated)
-    work = " + ".join(str(n) for n in stated)
-    reply = "From your own words today: %d calories (%s)." % (total, work)
-    if uncounted:
-        reply += (" %d item%s logged without a calorie figure and therefore not counted: %s."
-                  % (len(uncounted), "" if len(uncounted) == 1 else "s",
-                     "; ".join(uncounted[:3])))
-    return reply + " I will not estimate the rest."
+            bodies.append(body)
+    if bodies:
+        # The same day described twice must not count twice.
+        stamped = []
+        for entry in entries:
+            body = entry.split(": ", 1)[-1]
+            if re.search(r"\d{2,4}\s*(?:calories|cal|kcal)", body, flags=re.I):
+                continue
+            stamped.append((entry[:16], body))
+        bodies = nutrition.dedupe_identical(stamped)
+    estimated, priced, unpriced = nutrition.total(bodies) if bodies else (0, [], [])
+    if not stated and not estimated:
+        return ("Nothing you have told me today can be priced, sir, so I have no total "
+                "and I will not invent one.")
+    parts = []
+    if stated:
+        parts.append("%d calories stated by you" % sum(stated))
+    if estimated:
+        parts.append("about %d from portions" % estimated)
+    reply = "Today: " + ", plus ".join(parts) + "."
+    if priced:
+        reply += " The portion estimate is " + "; ".join(priced[:6]) + "."
+    if unpriced:
+        reply += (" I could not price %d item%s: %s."
+                  % (len(unpriced), "" if len(unpriced) == 1 else "s", "; ".join(unpriced[:3])))
+    if estimated and not stated:
+        reply += " That figure is an estimate from a table of ordinary portions, not a measurement."
+    return reply
 
 
 _NAMES_FOR_PLACES = ("beeker", "beaker", "jeeves", "amanuensis")
