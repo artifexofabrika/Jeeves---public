@@ -126,15 +126,17 @@ def confirmation(kind, detail, text):
     snippet = " ".join((text or "").split())[:90]
     return "Logged under health (%s): %s" % (kind, snippet)
 
-
 # --- a paragraph is several records ----------------------------------------
+import re
+
 _SUBSTANCES = ("b12", "carnitine", "alcar", "magnesium", "vitamin d", "d3", "omega",
                "fish oil", "creatine", "zinc", "iron", "calcium", "taurine", "biotin",
                "folate", "melatonin")
-_FOODS = ("soup", "chicken", "thigh", "bread", "sourdough", "butter", "egg", "eggs",
-          "cheese", "smoothie", "coffee", "tea", "beer", "wine", "rice", "salad",
+_FOODS = ("soup", "chicken", "thigh", "thighs", "bread", "sourdough", "butter", "egg",
+          "eggs", "cheese", "smoothie", "coffee", "tea", "beer", "wine", "rice", "salad",
           "banana", "apple", "yogurt", "cereal", "toast", "sandwich", "steak", "fish",
-          "pork", "beans", "bean", "milk", "water", "shake")
+          "pork", "beans", "bean", "milk", "water", "shake", "potato", "broccoli",
+          "tofu", "chickpeas", "peas", "corn", "avocado", "nuts", "almonds")
 _MOVES = ("walked", "walk", "ran", "run", "bike", "cycled", "swam", "swim", "hiked",
           "lifted", "gym", "workout", "yoga", "steps", "km", "miles")
 _SLEEPS = ("slept", "sleep", "woke", "nap", "insomnia")
@@ -142,13 +144,22 @@ _MOODS = ("mood", "anxious", "sad", "stressed", "exhausted", "tired", "angry")
 
 _QUANTITY = (r"(?:\d|a\b|an\b|one\b|two\b|three\b|four\b|five\b|six\b|seven\b|"
              r"eight\b|nine\b|ten\b|half\b|couple\b)")
+_NOUN = "|".join(_SUBSTANCES + _FOODS + _MOVES + _SLEEPS + _MOODS)
+
+# "and a half of cheese" is part of the quantity, not a new item.
 _SPLIT_AT = re.compile(
-    r"(?:\s+and\s+|,\s*then\s+|\s+then\s+)(?=" + _QUANTITY + "|"
-    + "|".join(_SUBSTANCES + _FOODS + _MOVES + _SLEEPS + _MOODS) + r")", re.I)
+    r"(?:\s+and\s+(?!a\s+(?:half|quarter|third)\b)"
+    r"|,\s*(?:and\s+)?"
+    r"|\s+then\s+(?:for\s+)?(?:breakfast|lunch|dinner|supper|snack)?\s*"
+    r"|\s+(?:for\s+)(?:breakfast|lunch|dinner|supper|snack)\b)"
+    r"(?=(?:" + _QUANTITY + r")|(?:" + _NOUN + r")\b|i\s+(?:had|ate|drank)\b)", re.I)
+
 _LEAD_IN = re.compile(
     r"^(?:okay|so|and|also|well|now|today|this morning|tonight)\b[,\s]*"
     r"|^(?:i am|i'm|im|i've|ive|i)\s+(?:recording|taking|had|have had|ate|drank|took|"
-    r"started)\b[,\s]*", re.I)
+    r"started)\b[,\s]*"
+    r"|^(?:then\s+)?(?:for\s+)?(?:breakfast|lunch|dinner|supper|snack)\b[,\s]*"
+    r"|^(?:i\s+)?had\b[,\s]*", re.I)
 _NOT_ITEM = re.compile(r"^(?:some health entries|is all|too|my health)\b", re.I)
 
 
@@ -171,6 +182,8 @@ def _kind_of(text):
 
 def _strip_lead(text):
     out = text.strip(" ,;:!?")
+    out = re.sub(r"\s+(?:for\s+)?(?:breakfast|lunch|dinner|supper|snack)\b[.,;]?\s*$", "", out, flags=re.I)
+    out = re.sub(r"\s+(?:and|then|with)\s*$", "", out, flags=re.I)
     previous = None
     while previous != out:
         previous = out
@@ -179,8 +192,10 @@ def _strip_lead(text):
 
 
 def split_items(text):
-    """[(kind, body)] for one spoken paragraph, in the order he said them."""
     said = " ".join((text or "").split())
+    # The name and any greeting come off before anything else.
+    said = re.sub(r"^\s*(?:okay|so|well|hi|hello|hey)?[,\s]*"
+                  r"(?:crichton|beeker|beaker|jeeves|amanuensis)\b[,\s.]*", "", said, flags=re.I)
     if not said:
         return []
     fragments = []
@@ -232,4 +247,3 @@ def confirmation_items(items):
     if len(labels) > 4:
         return "Logged: " + "; ".join(labels[:3]) + "; and %d more." % (len(labels) - 3)
     return "Logged: " + "; ".join(labels) + "."
-
