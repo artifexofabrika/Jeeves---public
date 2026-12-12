@@ -85,6 +85,20 @@ for said, want in (("I had kefir and a bowl of lentils.", True),
     check("gate %s: %r" % ("opens" if want else "stays shut", said[:34]),
           capture.might_be_record(said) is want, capture.might_be_record(said))
 
+# ---- the morning of 2026-12-11, which the model filed two ways wrong -------
+morning = ("Good morning, Crichton. Today is a fasting day, but I woke up with a "
+           "heart rate of 62 beats per minute, and weight was 239 pounds even.")
+filed = capture.parse_items(
+    '{"items":[{"kind":"symptom","text":"heart rate of 62 beats per minute","dose":""},'
+    '{"kind":"weight","text":"239 pounds","dose":""}]}', morning)
+check("a heart rate is filed as heart, not as a symptom",
+      ("heart", "heart rate of 62 beats per minute") in filed, filed)
+check("a weight keeps the word weight, or it cannot be asked for later",
+      ("weight", "weight 239 pounds") in filed, filed)
+check("a bare pulse keeps its noun",
+      capture.parse_items('{"items":[{"kind":"heart","text":"62 bpm","dose":""}]}',
+                          "my heart rate was 62 bpm") == [("heart", "heart rate 62 bpm")])
+
 failed = results.count(False)
 print("\n%d passed, %d failed" % (len(results) - failed, failed))
 sys.exit(1 if failed else 0)

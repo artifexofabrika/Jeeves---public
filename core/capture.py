@@ -294,6 +294,7 @@ EXTRACT_SYSTEM = (
     "You file health records from one dictated sentence. Reply with JSON only, no "
     "commentary: {\"items\":[{\"kind\":\"food\",\"text\":\"two eggs\",\"dose\":\"\"}]}. "
     "kind is one of: food, supplement, weight, heart, sleep, mood, symptom, exercise. "
+    "A heart rate or pulse is heart, not symptom, and a weight is weight. "
     "text quotes the words for that one item and nothing else. Never add a food, a "
     "word or a number that is not in the sentence. dose is the amount of a "
     "supplement, copied as written, and empty for everything else. One sentence can "
@@ -365,6 +366,26 @@ def _figures_in(text, said):
     return True
 
 
+_MEASURED = re.compile(r"\b(?:heart rate|pulse|bpm|beats?\s+(?:a|per)\s+minute|resting)\b", re.I)
+
+
+def _normalise(kind, text):
+    """The kind the record needs, and the words that make it findable later.
+
+    On 2026-12-11 the model filed a heart rate as a symptom and a weight as
+    "239 pounds". His record then said nothing he could ask about, and every
+    weight question returned the day before. A measurement is stored with its
+    noun in front of it.
+    """
+    if kind == "symptom" and _MEASURED.search(text):
+        kind = "heart"
+    if kind == "heart" and not re.search(r"\b(?:heart rate|pulse|hr)\b", text, re.I):
+        text = "heart rate " + text
+    if kind == "weight" and not re.search(r"\b(?:weight|weigh)", text, re.I):
+        text = "weight " + text
+    return kind, text
+
+
 def _json_object(reply):
     """The JSON in a reply, even when the model wrapped it in prose or fences."""
     body = (reply or "").strip()
@@ -409,6 +430,7 @@ def parse_items(reply, said):
         if dose and not _figures_in(dose, said):
             print("capture: dropped dose %r not in the sentence" % dose, flush=True)
             dose = ""
+        kind, text = _normalise(kind, text)
         body = text
         if dose and dose.lower() not in text.lower():
             body = "%s %s" % (text, dose)

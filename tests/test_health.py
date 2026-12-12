@@ -73,6 +73,27 @@ check("the brief carries the latest weight and heart rate",
       b and "242 lb" in b and "68 bpm" in b, b)
 check("an empty record has no brief", health.brief([]) == "", repr(health.brief([])))
 
+# ---- the morning of 2026-12-11, when every weight question failed ----------
+# A weight can be stored as the bare figure. The question arrives as "weight",
+# as "wait", or spelled out because the recogniser keeps losing it.
+MORNING = ("2026-12-10 11:44: weight 239.2 lb\n"
+           "2026-12-11 09:07: 239 pounds\n")
+for asked in ("what is my weight", "what is my wait for today",
+              "What is my recorded weight? W-E-I-G-H-T today.",
+              "what is my weight today"):
+    got = health.answer_from_lines(asked, MORNING)
+    check("a bare weight is found, asked %r" % asked[:28],
+          got and "239 pounds" in got, got)
+
+stale = health.answer_from_lines("what is my weight today",
+                                 "2026-12-10 11:44: weight 239.2 lb")
+check("asked about today, it says the record is not from today",
+      stale and "239.2" in stale and ("Nothing recorded today" in stale or "10 Dec" in stale),
+      stale)
+
+check("a question with no matching record answers nothing",
+      health.answer_from_lines("what is my weight", "2026-12-10 11:44: 62 bpm") is None)
+
 failed = results.count(False)
 print("\n%d passed, %d failed" % (len(results) - failed, failed))
 sys.exit(1 if failed else 0)

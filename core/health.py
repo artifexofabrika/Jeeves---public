@@ -202,12 +202,22 @@ def summary_for(entries):
     }
 
 
+_BARE_WEIGHT = re.compile(r"^\d{2,3}(?:\.\d)?\s*(?:lb|lbs|pounds|kg)$", re.I)
+_SPELLED_WEIGHT = re.compile(r"\bw[\s-]?e[\s-]?i[\s-]?g[\s-]?h[\s-]?t\b", re.I)
+
+
 def answer_from_lines(question, context):
     """A dated line from the records that answers the question, or None.
 
     Quoted, not paraphrased, so the figure and its date cannot drift.
     """
-    tokens = [w for w in re.findall(r"[a-z]+", (question or "").lower()) if len(w) > 3]
+    asked = (question or "").lower()
+    # Dictation writes "wait" for weight, and spells it out when it knows it is
+    # losing the word. Both mean the record, not a delay.
+    asked = _SPELLED_WEIGHT.sub("weight", asked)
+    if re.search(r"\bwait\b", asked) and re.search(r"\bmy\b|\brecord\b|\bweigh", asked):
+        asked = re.sub(r"\bwait\b", "weight", asked)
+    tokens = [w for w in re.findall(r"[a-z]+", asked) if len(w) > 3]
     if not tokens:
         return None
     best = None
@@ -217,10 +227,15 @@ def answer_from_lines(question, context):
         if not date or not re.search(r"\d", line):
             continue
         words = re.findall(r"[a-z]+", line.lower())
-        if not any(t2.startswith(w) or w.startswith(t2) for t2 in tokens for w in words):
-            continue
+        matched = any(t2.startswith(w) or w.startswith(t2) for t2 in tokens for w in words)
         rested = re.sub(r"^\d{4}-\d{2}-\d{2}( \d{2}:\d{2})?:?\s*", "", line).strip()
         if not rested:
+            continue
+        # A stored weight can be nothing but the figure ("239 pounds"), because
+        # the words around it were recorded as the kind instead of in the body.
+        if not matched and "weight" in tokens and _BARE_WEIGHT.match(rested):
+            matched = True
+        if not matched:
             continue
         # Same-day entries need the clock, not just the date.
         key = line[:16] if re.match(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}", line) else date.group(0)
@@ -228,7 +243,14 @@ def answer_from_lines(question, context):
             best = (key, rested)
     if not best:
         return None
-    return "Your record for %s says: %s" % (best[0], best[1])
+    stamp, rested = best
+    today = datetime.date.today().isoformat()
+    if "today" in tokens and stamp[:10] != today:
+        # Asked about today, and the newest line is not today. Say so rather
+        # than quoting yesterday as if it were this morning.
+        return ("Nothing recorded today, sir. Your last record, on %s, says: %s"
+                % (_label(stamp[:10]), rested))
+    return "Your record for %s says: %s" % (stamp, rested)
 
 
 def brief(entries):
