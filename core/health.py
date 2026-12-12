@@ -206,17 +206,25 @@ _BARE_WEIGHT = re.compile(r"^\d{2,3}(?:\.\d)?\s*(?:lb|lbs|pounds|kg)$", re.I)
 _SPELLED_WEIGHT = re.compile(r"\bw[\s-]?e[\s-]?i[\s-]?g[\s-]?h[\s-]?t\b", re.I)
 
 
+def normalise_question(text):
+    """Dictation writes "wait" for weight, and spells it out when it is losing it.
+
+    Used by both the reader here and the route's decision about whether this is a
+    question about a measurement at all, so the two cannot disagree.
+    """
+    asked = (text or "").lower()
+    asked = _SPELLED_WEIGHT.sub("weight", asked)
+    if re.search(r"\bwait\b", asked) and re.search(r"\bmy\b|\brecord\b|\bweigh", asked):
+        asked = re.sub(r"\bwait\b", "weight", asked)
+    return asked
+
+
 def answer_from_lines(question, context):
     """A dated line from the records that answers the question, or None.
 
     Quoted, not paraphrased, so the figure and its date cannot drift.
     """
-    asked = (question or "").lower()
-    # Dictation writes "wait" for weight, and spells it out when it knows it is
-    # losing the word. Both mean the record, not a delay.
-    asked = _SPELLED_WEIGHT.sub("weight", asked)
-    if re.search(r"\bwait\b", asked) and re.search(r"\bmy\b|\brecord\b|\bweigh", asked):
-        asked = re.sub(r"\bwait\b", "weight", asked)
+    asked = normalise_question(question)
     tokens = [w for w in re.findall(r"[a-z]+", asked) if len(w) > 3]
     if not tokens:
         return None

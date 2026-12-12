@@ -1434,7 +1434,7 @@ def chat():
                  "calories", "kcal", "steps", "hours of sleep", "slept")
     _trend_words = ("trend", "doing", "average", "lately", "recently", "this month",
                     "these days", "how am i")
-    _asked = (original_msg or "").lower()
+    _asked = health_core.normalise_question(original_msg)
     if (any(k in _asked for k in (
             "how much", "how many", "what is my", "what was my",
             "what's my", "whats my"))

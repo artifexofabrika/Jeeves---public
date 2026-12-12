@@ -94,6 +94,12 @@ check("asked about today, it says the record is not from today",
 check("a question with no matching record answers nothing",
       health.answer_from_lines("what is my weight", "2026-12-10 11:44: 62 bpm") is None)
 
+check("wait for weight is read as weight, for the route and the reader alike",
+      health.normalise_question("What is my wait for today?") == "what is my weight for today?",
+      health.normalise_question("What is my wait for today?"))
+check("a plain wait is not a weigh-in",
+      health.normalise_question("wait a minute") == "wait a minute")
+
 failed = results.count(False)
 print("\n%d passed, %d failed" % (len(results) - failed, failed))
 sys.exit(1 if failed else 0)
