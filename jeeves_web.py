@@ -699,7 +699,10 @@ def stt():
     """Transcribe recorded speech on this machine. Nothing leaves the board."""
     trace = request.form.get("trace")
     if trace:
-        print("STT trace: %s" % trace[:1200], flush=True)
+        # The tail, not the head. The page resends its whole session every clip,
+        # so printing the first 1,200 characters printed the same opening forty
+        # times and hid the events around the failure.
+        print("STT trace: %s" % trace[-1200:], flush=True)
     upload = request.files.get("audio")
     if not upload:
         return jsonify({"error": "no audio"}), 400
