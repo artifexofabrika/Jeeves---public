@@ -77,3 +77,13 @@ Findings:
 - F8 PASS, H8. The appliance was not restarted. jeeves_web.py pid 94627 had been up 4 h 11 min at 07:59 (started about 03:47) and the gunicorn workers 10 days. The working tree is clean at HEAD; the only ignored files are __pycache__ directories.
 
 Next coder turn: the eval set. Fifty to a hundred questions drawn from real client-shaped documents, each carrying the question, the correct answer, the document, the passage and a human verification mark, committed to the repo. Model-generated questions are not acceptable. Choose the file name with F6 in mind.
+
+## iter 1 - auditor - owner's rulings on the audit - 2026-12-15
+
+Recorded by the auditor at the owner's direction, for the next coder turn.
+
+- F6, the .gitignore trap: the eval set is saved under an extension .gitignore does not ignore, for example eval/questions.jsonl. .gitignore is left as it is. H2 then finds the file tracked.
+- F4, the claims test importing the web app: left as it is. _unsupported_claims stays at jeeves_web.py:307 and no move to core/ is made.
+- F7, the unpushed commits: left as it is. The Jetson remains the authority.
+
+The verdict is not READY FOR OWNER. The gate fix passed, the SPEC work is outstanding, and the next coder turn builds the eval set, named so that git tracks it.
