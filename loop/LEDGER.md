@@ -246,3 +246,44 @@ Left undone:
 - The verified flag is still false on all 98 until the iter 5 coder turn sets it.
 - No harness code yet.
 - Service not restarted; live index untouched.
+
+## iter 4 - auditor - 2026-12-15
+
+Clone read: /home/jeeves/jeeves on the Jetson (the authority), HEAD afd5da0, tree clean, origin/main afd5da0.
+Turn audited: iter 4 coder (b8bf74a, 24ccc89, 3b45b8d, afd5da0) and the iter 3 deliverable it carries (0fee9f0). Iteration 4 of 7.
+Verdict: PASS WITH DEFECTS. The rewrite, the rulings and the verification are sound. Two small defects sit in the eval deliverable and are the coder's to close. Two matters are the owner's, P1 and P2 below, and neither blocks the harness. Per the owner's iter 4 ruling the next coder turn is iter 5: set verified true on all 98, recording that the approval is the owner's given 2026-12-15, close D1 and D2, and build the harness.
+
+Gate, run from the repo root on HEAD afd5da0 at 18:19 EST:
+
+    PASS  page               the page assembles correctly
+    PASS  wellness_note      all 10 cases passed
+    PASS  capture            33 passed, 0 failed
+    PASS  claims             7 passed, 0 failed
+    PASS  health             26 passed, 0 failed
+    PASS  nutrition          11 passed, 0 failed
+    PASS  quips              8 passed, 0 failed
+    PASS  quotes             12 passed, 0 failed
+    PASS  recall             9 passed, 0 failed
+    PASS  tools              8 passed, 0 failed
+    PASS  smoke              the appliance is smoke clean
+    GATE OK
+
+Eleven PASS lines, no FAIL, exit 0. G1 PASS. G2 PASS.
+
+Owner alerts. Neither is a coder task. No value from his records is repeated here.
+
+- P1 ALERT. The eval set is public. api.github.com reports the repo private false and visibility public, and raw.githubusercontent.com serves eval/questions.jsonl at main with HTTP 200 and 26,205 bytes. That file is 98 entries drawn from his own health records: 69 of the 98 touch a health category (age, height or weight 15; lab values 3; doses 12; symptoms or conditions 15; diet or fasting 28; steps or activity 8) and 64 are written in the first person. The passages are exact substrings of his health export, health handoff and wellness log. jeeves_web.py:53 promises "His records stay on his own hardware: no cloud, no account, no telemetry", so the public copy contradicts the product's own statement. Options: make the repo private (free on GitHub, one setting, nothing else changes, history stays as it is); or take eval/questions.jsonl out of the repo and keep it on the Jetson only, which contradicts the spec's "committed to the repo" and so needs his ruling; or accept it. The coder did not raise this in iter 3 or iter 4.
+- P2 ALERT. The ARKIV purge is complete on the branch and incomplete at GitHub. Local: the five pre-purge hashes no longer resolve (3ae50d7, 2a0ca90, c180633, 9d58289, 69e49f9 all fatal on git cat-file), git log --all -- eval/corpus is 0, and git rev-list --objects --all has no eval/corpus path. At GitHub: commits/3ae50d7 returns 200 and contents/eval/corpus?ref=3ae50d7 returns 200, so the 114 demo documents stay downloadable by SHA until GitHub garbage-collects. Options: ask GitHub Support to remove unreferenced objects (free); delete and recreate the repo (free, loses its history and any stars); or accept it, since the corpus is synthetic and carries nothing personal (the iter 2 grep for drinr, randy, vortex, jeeves@, 192.168 and artifex over eval/ returned nothing). The bundle at /home/jeeves/jeeves-pre-purge-20261215-1757.bundle (1,342,924 bytes) still holds all 114 files at 3ae50d7; it sits outside the repo and is his to delete.
+
+Findings:
+
+- B1 PASS. The rewrite preserves content. The tree of the pre-purge tip 69e49f9 in the bundle and the tree of the post-purge 635a518 are the same object, c20f91e1788bcdc5ef9bca5d3b5a1aed8e2674fb, so the purge changed history and nothing else. The five old hashes are gone; 00fed50 and earlier keep theirs. Remote refs hold only main, at afd5da0. Local refs are main plus the branch and tag backup/pre-audit-2026-12-05, both at 2c2967b of 5 December, older than the corpus. Each of b8bf74a, 3b45b8d and afd5da0 is loop/LEDGER.md alone; 24ccc89 is the two NEXT-SESSION-PROMPT files and the corrected sentence is accurate.
+- B2 PASS. The iter 3 eval set, verified independently against the live index at 18:20: 98 questions, ids q001 to q098 all distinct, keys exactly the six, verified false on all 98, per document 56 / 22 / 20 as reported, 0 problems. All 98 passages are exact substrings of a chunk whose source or filename equals the document field. memory_lake holds 288 chunks now (chat_log.txt 217, wellness_log.txt 26, health-export-2026-11 26, health-handoff-current 19).
+- B3 PASS. The 29 November token analysis is exact. Using modules/lake/chunking.token_len, the chunks over 320 tokens are the six named: health-export chunk_id 4 at 325 and 11 at 469; handoff chunk_id 3 at 330, 4 at 341, 8 at 324, 16 at 323. Chunk 11 is 1,219 characters and 469 tokens, and today's chunk_text over it returns three pieces of 4, 320 and 145 tokens. The conclusion stands: the index cannot be reproduced from the source under the current code for that chunk, and the report should record that the index was built on 29 November.
+- B4 PASS. The frozen parameters match the code. modules/lake/chunking.py: 320 tokens, 60 overlap, all-MiniLM-L6-v2. modules/lake/retrieve.py: SEMANTIC_CANDIDATES 12, KEYWORD_CANDIDATES 12, RETRIEVAL_TOP_K 5, RRF_K 60, chat_log chunks dropped at lines 118 and 119. llama-server runs qwen2.5-3b-instruct-q4_k_m.gguf with -c 2048. jeeves_web.py:1859 calls query_lake(user_msg, n=2), which lake_utils.py:313 turns into retrieve(top_k=3), and then keeps 2 chunks.
+- D1 DEFECT, small, coder's to close. There is no single frozen top-k. eval/README.md says "retrieval top 5" (the RETRIEVAL_TOP_K default), the chat path shows 2 chunks of the 3 it requests, and the candidates are 12 and 12. The report must state k, so the coder should name the one k the harness measures at and record the chat path's 2-of-3 beside it. The owner defers to the assistant on retrieval settings, so this is a recommendation to record, not a question to put to him.
+- D2 DEFECT, small, coder's to close. eval/README.md says "the passage is in the index and nowhere else" and counts "chat_log.txt chunks (214)". Ten passages occur in two chunks, all of them in overlap regions: q013 in 4 and 5; q023 and q024 in 10 and 11; q025 in 11 and 12; q032 and q033 in 14 and 15; q045 in 20 and 21; q062 in 2 and 3; q063 and q064 in 3 and 4. The harness match rule must accept either chunk and say so. chat_log.txt holds 217 chunks now, not 214, and the count moves with the conversation, so the README and the report should state the count at run time.
+- N1 NOTE for the harness. 5 of the 98 answers are verbatim substrings of their passage and 93 are not, so answer correctness needs a judge or a normalised comparison, not substring matching.
+- N2 NOTE. Ledger entries written before the rewrite cite hashes that no longer exist, the auditor's iter 2 entry among them. The iter 4 entry records the mapping, so the record stays readable. Not to be edited: the ledger is append only.
+- N3 PASS, H6 and H8. No restart: jeeves-web.service active, ExecMainPID 94627, ActiveEnterTimestamp 03:47:22, up 14 h 34 min at 18:21. The auditor's scripts ran from /tmp and wrote nothing to the repo; the index was opened read-only.
+- N4 SCHEDULE. Iteration 4 of 7 is done. Iterations 5, 6 and 7 remain for the harness. H1, H4, H5, H6, H7 and H8 are unmet; H3 becomes met when verified is set true.
