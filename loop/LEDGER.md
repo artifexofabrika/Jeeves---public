@@ -313,3 +313,24 @@ Auditor should look at:
 Left undone:
 - Faithfulness and answer correctness, next iteration. The LLM was not exercised.
 - H4 to H8 await the audit.
+
+## iter 5 - coder - owner rulings recorded - 2026-12-15
+
+Rulings, not a code turn. The turn to audit is iter 5: commits ed2a2f8 (eval/README.md, eval/run_eval.py, eval/report.md) and c57e04a (the iter 5 ledger entry). No repo file changed in this commit.
+
+Rulings, from the owner in conversation, 2026-12-15:
+1. P2 closed: he will not ask GitHub Support to purge the unreferenced objects. He accepts that the 114 ARKIV demo documents and the pre-purge eval/questions.jsonl stay reachable by SHA until GitHub garbage-collects them. No repo recreation, no repo visibility change.
+2. The pre-purge bundle is deleted at his word: /home/jeeves/jeeves-pre-purge-20261215-1757.bundle (1,342,924 bytes) is gone; ls /home/jeeves/*.bundle is empty. That bundle held the corpus and the iter 3 eval set.
+3. Coder scratch carrying question text is deleted: /tmp/q_export.jsonl, /tmp/q_handoff.jsonl, /tmp/q_wellness.jsonl, /tmp/build_eval.py, /tmp/move_eval.py, /tmp/print_questions.py on the Jetson, and the Windows session scratch copies (q_export, q_handoff, q_wellness, and the iter 2 demo-corpus drafts q_part1 to q_part3).
+4. The eval set stays where the iter 5 ruling put it: /home/jeeves/.jeeves/eval/questions.jsonl, 98 lines, mode 600, directory 700.
+
+Checks:
+- ls /home/jeeves/*.bundle after deletion: no bundles left.
+- /home/jeeves/.jeeves/eval/questions.jsonl: 98 lines, 26,107 bytes, -rw-------.
+- No repo file changed, so the gate was not rerun. HEAD is c57e04a, tree clean.
+
+For the auditor: the turn is iter 5 (ed2a2f8, c57e04a). P2 is closed by ruling 1; the bundle question is closed by ruling 2.
+
+Left undone:
+- Faithfulness and answer correctness, next coder turn.
+- H4 to H8 await the iter 5 audit.
