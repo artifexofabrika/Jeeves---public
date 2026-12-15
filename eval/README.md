@@ -1,54 +1,61 @@
 # Eval set
 
-Questions drawn from the appliance's own records, awaiting the owner's verification mark.
+The eval set is data, not code. It lives on the appliance, outside the repo:
 
-## Files
+    /home/jeeves/.jeeves/eval/questions.jsonl    (directory 700, file 600)
 
-- `questions.jsonl` — one question per line. Fields: `id`, `question`, `answer`,
-  `document`, `passage`, `verified`.
-- There is no corpus directory. The documents are the records already in the lake
-  index at `/mnt/lake/index`, collection `memory_lake`: `health-export-2026-11`
-  (26 chunks), `health-handoff-current` (19 chunks) and `wellness_log.txt`
-  (26 entries).
+The public repo carries the harness and this README. The questions, answers and
+passages stay on the board. Owner's ruling, 2026-12-15: the spec's "committed to
+the repo" refers to the architecture, not the data. The nightly backup copies
+`~/.jeeves`, so the set is covered.
 
-98 questions: 56 from the health export, 22 from the working handoff, 20 from the
-wellness log.
+## Contents
 
-## The verification mark
-
-`verified` is `false` on every entry. The coder did not write a mark it was not
-given. An entry joins the eval set when the owner sets `verified` to `true`; if he
-corrects the question, the answer or the passage first, the corrected entry is the
-one he marks.
+98 questions, all `verified` true by the owner on 2026-12-15: 56 from
+`health-export-2026-11`, 22 from `health-handoff-current`, 20 from
+`wellness_log.txt`. Fields: `id`, `question`, `answer`, `document`, `passage`,
+`verified`.
 
 ## How the passages were checked
 
-Every `passage` is an exact substring of a chunk in the lake index whose `source`
-(or `filename`) equals the `document` field, checked by script, and every `id` is
-unique. The check proves the passage is in the index and nowhere else; it does not
-prove the answer is right, which is what the human mark is for.
+Every passage is an exact substring of at least one chunk in `memory_lake` whose
+source or filename equals the document field. Ten passages sit in two chunks each,
+because neighbouring chunks overlap: q013 (4, 5), q023 and q024 (10, 11), q025
+(11, 12), q032 and q033 (14, 15), q045 (20, 21), q062 (2, 3), q063 and q064
+(3, 4). A retrieved chunk is a hit when its text contains the passage and its
+source or filename equals the document; either of the two chunks counts.
+
+The check proves where the passage sits; it does not prove the answer is right.
+The owner's mark is what makes an entry part of the set.
 
 ## What is deliberately not here
 
-- `chat_log.txt` chunks (214) are in the index but retrieval drops them before
-  ranking, so a question whose answer sits only in the chat log cannot be recalled.
-- `conversation_memory` (95) is a separate collection that `retrieve.py` does not
-  query.
+- `chat_log.txt` chunks are dropped by retrieval before ranking
+  (`modules/lake/retrieve.py`), so a question whose answer sits only in the chat
+  log cannot be recalled. The count moves with the conversation; the report states
+  it at run time.
+- `conversation_memory` is a separate collection that `retrieve.py` does not query.
 
-## How the harness should reach the index
+## The frozen parameters (H7)
 
-The questions are about the records in the live lake, so the harness reads that
-index and ingests nothing. Reading does not change the running instance, so H8
-holds; a copy of `/mnt/lake/index` taken while the service is quiet is the
-conservative option if a second reader ever proves troublesome.
+- Chunking: 320 tokens, 60 tokens of overlap, all-MiniLM-L6-v2. The index was built
+  on 29 November and one chunk (`health-export` chunk_id 11, 469 tokens) is not
+  reproducible under the current code; see the ledger.
+- Retrieval: 12 semantic candidates, 12 keyword candidates, RRF k=60,
+  `RETRIEVAL_TOP_K` 5, authority weight 1.25 for `health-handoff-current`.
+- Top-k: there is no single frozen top-k. The harness measures recall@5 (the
+  retriever default) and recall@2, which is what the chat path shows the model:
+  `jeeves_web.py` calls `query_lake(n=2)`, `lake_utils` turns that into
+  `retrieve(top_k=3)`, and the first 2 chunks are kept. The report states both.
+- LLM: qwen2.5-3b-instruct Q4_K_M at context 2048.
 
-## Open decision for the owner: the frozen parameters (H7)
+## How to run
 
-The code says `modules/lake/chunking.py`: 320 tokens, 60 tokens of overlap,
-`all-MiniLM-L6-v2`; retrieval top 5, 12 semantic and 12 keyword candidates, RRF
-k=60; LLM qwen2.5-3b-instruct Q4_K_M at context 2048. The written record
-(`NEXT-SESSION-PROMPT.md`, the shared thread) says 500-character chunks with 50
-characters of overlap, which is the legacy `lake_ingest.py` splitter. The chunks
-in the index match neither exactly: the largest stored chunk is 469 tokens and
-today's chunker cuts it into three pieces. Recommended: freeze what the code does
-and correct the written record.
+    ~/jeeves-env/bin/python3 eval/run_eval.py
+
+Writes `eval/report.md`: recall@2 and recall@5, the missed ids, the frozen
+parameters and the index counts at run time. The report carries no question,
+answer or passage text.
+
+Faithfulness and answer correctness are not measured yet; per the spec they come
+after recall@k.
