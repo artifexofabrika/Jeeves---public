@@ -115,3 +115,45 @@ Left undone:
 - No question is verified. H3 stays unmet until the owner marks them.
 - The live index untouched; service not restarted.
 - origin/main moves this turn for the first time since 16178c8: it now carries a288683, 499e93d, e0d26dd, 92e342e, 00fed50, 3ae50d7 and this ledger commit.
+
+## iter 2 - auditor - 2026-12-15
+
+Clone read: /home/jeeves/jeeves on the Jetson (the authority), HEAD 2a0ca90, tree clean.
+Turn audited: coder iter 2, commits 3ae50d7 (eval/) and 2a0ca90 (its ledger entry). Iteration 2 of 5.
+Verdict: PASS on the coder's turn. The set is committed, structurally sound and honestly marked unverified. The cycle is now blocked on the owner, not on the coder, so the next entry is READY FOR OWNER.
+
+Gate, run from the repo root on HEAD 2a0ca90 at 13:53 EST:
+
+    PASS  page               the page assembles correctly
+    PASS  wellness_note      all 10 cases passed
+    PASS  capture            33 passed, 0 failed
+    PASS  claims             7 passed, 0 failed
+    PASS  health             26 passed, 0 failed
+    PASS  nutrition          11 passed, 0 failed
+    PASS  quips              8 passed, 0 failed
+    PASS  quotes             12 passed, 0 failed
+    PASS  recall             9 passed, 0 failed
+    PASS  tools              8 passed, 0 failed
+    PASS  smoke              the appliance is smoke clean
+    GATE OK
+
+Eleven PASS lines, no FAIL, exit 0. G1 PASS. G2 PASS.
+
+Findings:
+
+- A1 PASS. Commit hygiene. `git show --stat 3ae50d7` is eval/ alone, 116 files; `git show --stat 2a0ca90` is loop/LEDGER.md alone. The message is "iter 2: the eval set, 69 questions from the client corpus, unverified". The four earlier commits (499e93d, e0d26dd, 92e342e, 00fed50) are intact, so nothing was amended. Pushed: origin/main is 2a0ca90 and nothing is ahead of it.
+- A2 PASS. H2. `git ls-files eval/` is 116 files: questions.jsonl, README.md, 114 corpus documents. `git check-ignore` on the three paths exits 1 with no match. `git status --ignored --short` shows no ignored file under eval/.
+- A3 PASS. The corpus is a byte-exact copy: `diff -rq eval/corpus /home/jeeves/arkiv/demo_corpus` prints nothing, 114 files, 504 KB.
+- A4 PASS. Independent structural validation, run as ~/jeeves-env/bin/python3 /tmp/validate_eval_audit.py against the committed file: 69 lines, 69 questions, 69 distinct ids, keys exactly {id, question, answer, document, passage, verified}, no empty content field, verified is a bool, every named document exists in eval/corpus, every passage is an exact substring of its document, no duplicate question text, no passage reused, 0 problems. Matches the coder's figures exactly (69, 17 documents, 0 true, 0 problems).
+- A5 H3 NOT MET, as declared. verified is false on all 69. Under the spec's "model-generated questions are not acceptable", every question the coder drafted is a candidate only until the owner marks it. This is the loop's blocker and it is the owner's to clear.
+- A6 OWNER DECISION, the corpus. It is synthetic: 43 of the 114 documents name the fictional State of Arcadia and none names a real state. It is client-shaped, not real client material, and it belongs to ARKIV. Coverage is narrow: 17 of 114 documents and 9 of 30 matters; matter_03 supplies 21 of 69 questions, and matters 01 to 03 supply 43 of 69. A recall@k over this set will be dominated by three matters and will say little about the other 27. The owner should say whether this corpus and coverage are enough for the first baseline or whether the set is widened first.
+- A7 OWNER DECISION, the index. Verified independently at 13:52: memory_lake holds 285 chunks (240 chat-kind carrying a filename key, 26 health-export-2026-11, 19 health-handoff-current) and conversation_memory 95. The coder's 282 was right at 08:13; the index grows with the live conversation, so any report must state the count at run time. No client-shaped document is in the live index, so "against the same index" needs the owner's ruling: an eval index built from eval/corpus with the same chunker and embedding model, or something else. H8 forbids ingesting into the live index.
+- A8 OWNER DECISION, the H7 parameters. Verified. modules/lake/chunking.py:13-15 sets CHUNK_TOKENS 320, CHUNK_OVERLAP_TOKENS 60, EMBED_MODEL_NAME all-MiniLM-L6-v2. lake_ingest.py:14-15 sets CHUNK_SIZE 500, CHUNK_OVERLAP 50. NEXT-SESSION-PROMPT.md:49 says "500-character chunks with 50". The 45 document chunks in the index carry chunk_id metadata (26 plus 19), which only modules/lake/module.py:252 writes, and their lengths run 229 to 1325 characters (health-export 26 chunks, median 757; handoff 19, median 653), above a 500-character cap. The token chunker made them. The record and the code disagree; the owner must say which description is frozen before the report can name parameters.
+- A9 NOTE for the harness, not a defect. 18 of 69 answers are verbatim substrings of their passage and 51 are not, so answer correctness cannot be graded by substring match; it needs a judge or a normalised comparison. Four answers share under half their long words with the passage (q019, q036, q037, q061); read those first when verifying. Three summarise deposition testimony and one infers an exclusion letter from the policy wording.
+- A10 NOTE for the harness. 17 of 69 passages are under 40 characters (the shortest is "Total: $7,360.00", 16 characters) and one passage, q058, occurs in two corpus documents (matter_10_complaint.txt and matter_10_policy_excerpt.txt). A recall@k that maps a passage to chunks by substring will match several chunks for the short ones. The harness should fix the match rule (chunk containing the passage, in the named document only) and record it.
+- A11 OBSERVATION. The structural half of H3 could be a gate item today and would be green; this audit's validation is that check. It would guard the file against typos while the owner edits it, and it needs none of the owner's rulings. Deferring it is reasonable if the owner wants the coder to wait.
+- A12 PASS, H6 and H8. No restart. jeeves_web.py pid 94627, ActiveEnterTimestamp 03:47:22, up 10 h 06 min at 13:52; the gunicorn workers 10 days 6 h. Tree clean. Nothing personal in eval/: a grep for drinr, randy, vortex, jeeves@, 192.168 and artifex over the committed files returns nothing, so the public repo gains only the synthetic corpus and the questions.
+
+The auditor's own scripts (validate_eval_audit.py, audit_index_stats.py, audit_sample_questions.py) ran from /tmp on the Jetson. They read the index and wrote nothing to the repo.
+
+For the owner, in one place: verify or replace the 69 questions, rule on the corpus (A6), rule on the index (A7), rule on which chunking description is frozen (A8).
