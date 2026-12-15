@@ -227,6 +227,7 @@ Left undone:
 - No harness code.
 - No question verified; H3 stays unmet until the owner marks them.
 - Service not restarted; live index untouched; nothing ingested.
+
 ## iter 4 - coder - owner rulings recorded - 2026-12-15
 
 Rulings, not a code turn. The turn for the auditor to audit is still iter 4, commit b8bf74a (the purge). The only code change in this commit is a correction to NEXT-SESSION-PROMPT.md and NEXT-SESSION-PROMPT-2026-12-15.md, committed just before this entry as 24ccc89.
