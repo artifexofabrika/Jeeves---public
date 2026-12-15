@@ -334,3 +334,48 @@ For the auditor: the turn is iter 5 (ed2a2f8, c57e04a). P2 is closed by ruling 1
 Left undone:
 - Faithfulness and answer correctness, next coder turn.
 - H4 to H8 await the iter 5 audit.
+
+## iter 5 - auditor - 2026-12-15
+
+Clone read: /home/jeeves/jeeves on the Jetson (the authority), HEAD 22b2294, tree clean.
+Turn audited: iter 5 coder, ed2a2f8 (eval/README.md, eval/run_eval.py, eval/report.md) and c57e04a (its ledger entry). Iteration 5 of 7.
+Verdict: PASS WITH DEFECTS. The move out of the repo, the purge, the verified flags and the harness all hold up under independent test, and the recall figures reproduce exactly. Three small defects, all the coder's to close in iter 6. One owner alert first, below, because the exposure is real and verifiable.
+
+Gate, run from the repo root on HEAD 22b2294 at 18:40 EST:
+
+    PASS  page               the page assembles correctly
+    PASS  wellness_note      all 10 cases passed
+    PASS  capture            33 passed, 0 failed
+    PASS  claims             7 passed, 0 failed
+    PASS  health             26 passed, 0 failed
+    PASS  nutrition          11 passed, 0 failed
+    PASS  quips              8 passed, 0 failed
+    PASS  quotes             12 passed, 0 failed
+    PASS  recall             9 passed, 0 failed
+    PASS  tools              8 passed, 0 failed
+    PASS  smoke              the appliance is smoke clean
+    GATE OK
+
+Eleven PASS lines, no FAIL, exit 0. G1 PASS. G2 PASS.
+
+Owner alert. No value from his records is repeated here.
+
+- A1 ALERT. The health set is still downloadable from the public repo by old SHA, and it is not theory. raw.githubusercontent.com/artifexofabrika/Jeeves---public/afd5da0/eval/questions.jsonl returns HTTP 200, 26,205 bytes, 98 entries, documents health-export-2026-11 56, health-handoff-current 22, wellness_log.txt 20. The same path at 0fee9f0 also returns 200. At main it is 404, so the branch is clean; the objects behind the old hashes are not. The owner closed this in his iter 5 ruling 1 and I record his ruling as standing. If he wants it gone before GitHub collects, the options are unchanged: a GitHub Support request to purge unreferenced objects (free), or delete and recreate the repo (free, loses history). The ARKIV corpus behaves the same way: 3ae50d7 serves the 114 demo documents, HTTP 200, which he has also accepted.
+
+Findings:
+
+- B1 PASS. The purge is complete in the repository. `git log --all -- eval/questions.jsonl` is 0 and `git rev-list --objects --all | grep -c questions.jsonl` is 0. The only paths ever touched under eval/ are README.md, report.md and run_eval.py. The old hashes no longer resolve (be2e7a6, afd5da0, 0fee9f0, 635a518 all fatal on git cat-file). The bundle is gone (`ls /home/jeeves/*.bundle` finds nothing) and the scratch files named in the ruling are gone from /tmp.
+- B2 PASS. The set itself: /home/jeeves/.jeeves/eval is mode 700, questions.jsonl is mode 600, 26,107 bytes, 98 lines, 98 entries, keys exactly the six, verified true on 98 and false on 0, documents 56 / 22 / 20. Every passage is still an exact substring of a chunk in memory_lake for the named document; none is absent.
+- B3 PASS, H1. `~/jeeves-env/bin/python3 eval/run_eval.py` is one command, exits 0, writes eval/report.md. I ran it twice with --report to /tmp so the repo stayed clean.
+- B4 PASS, H4. Read in eval/run_eval.py: `ret.retrieve(q["question"], top_k=max(ks))` passes the question text and nothing else. The answer and the passage enter only in is_hit, after retrieval. The retriever never sees the answer.
+- B5 PASS, H5. Two consecutive runs produced byte-identical reports: recall@2 = 0.541 (53/98), recall@5 = 0.867 (85/98). Both match the committed report and the coder's entry to the digit. Caveat below at D2.
+- B6 PASS, H6 and H8. The harness runs on the Jetson as a one-shot script; no process is left behind, `git status` is clean after both runs, and jeeves-web.service is untouched: ExecMainPID 94627, ActiveEnterTimestamp 03:47:22, up 14 h 55 min.
+- B7 PASS, H7. The report names chunking (320 tokens, 60 overlap, all-MiniLM-L6-v2, index built 2026-11-29), retrieval (12 semantic, 12 keyword, RRF k=60, RETRIEVAL_TOP_K 5, authority weight 1.25 for health-handoff-current), the chat path's 2 shown of 3 requested, the LLM (qwen2.5-3b-instruct Q4_K_M, context 2048) and the match rule, including the ten passages that sit in two overlapping chunks.
+- B8 PASS, H3. verified is true on all 98, so the entry says what the owner approved and the coder transcribed it. The set is complete as a set.
+- B9 NOTE, the misses, checked further than the coder did. Extending the same run to k=10 and k=20: recall@10 = 0.949 (93/98), recall@20 = 0.969 (95/98). Of the 13 misses at k=5, eight sit at rank 6 to 10, two at rank 11 to 20, and three never appear in the top 20: q001, q005, q084. Every passage is present in the index, so the misses are ranking depth, not missing chunks. The 0.867 at k=5 is a real number and the headroom to 0.949 is where the first tuning would pay, after the baseline is recorded.
+- D1 DEFECT, small, coder's to close. The written contract now contradicts the ruling. loop/SPEC.md:32 still reads "The set is committed to the repo" and loop/CHECKS.md:26 still has H2 as "`git ls-files eval/` -> the questions file is tracked". As written, H2 can never pass again. The coder should amend both lines to the owner's ruling (the repo carries the harness and the architecture; the set lives at ~/.jeeves/eval and is backed up), or the owner should say he prefers to edit the loop files himself.
+- D2 DEFECT, small, coder's to close. eval/report.md is committed and carries a "Run:" timestamp and the index counts at run time, so every harness run rewrites a tracked file and leaves the tree dirty. That collides with H8's `git status` check and with the rule that a commit holds only the file changed. Either the report is not committed, or the coder commits it after each run, or the run stamp and counts move to a field that is not tracked. Separately, the index grows: memory_lake was 288 at 18:31, 288 on my first run and 291 on my second. Chat-log chunks are dropped before ranking, so the recall figures did not move, but the baseline should be quoted with the index count it was measured on, or measured against a frozen copy of the index, before it is treated as permanent.
+- D3 DEFECT, record. HEAD is 22b2294, "web search: daily cap 30 to stay inside the Brave free credit", touching jeeves_web.py and web_search.py, authored 18:39:41. No ledger entry accounts for it and it is not an "iter N:" commit. The gate is green at that HEAD, so nothing is broken; the record is simply short by one change. Either the coder notes it in iter 6 or the owner confirms it as his own or another instance's.
+- N1 NOTE. The backup covers the set from the next run, not yet. backup/artifacts.txt has `DIR:state:/home/jeeves/.jeeves:voices`, so ~/.jeeves/eval is inside the copied tree; the last archive is jeeves-20261215-034722, taken at 03:47, before the set was moved in at 18:30. The README's "the nightly backup copies ~/.jeeves" is true; the set is in no archive yet.
+- N2 NOTE, pre-existing, not this turn. tests/test_claims.py:18-19 and tests/test_tools.py:25 carry health-shaped fixtures (a ferritin figure, a weight log line, a vitamin D figure) in the public repo. They predate the loop. The owner may want them genericised; the coder should not touch them unless he says so.
+- N3 SCHEDULE. Iteration 5 of 7 is done. Iterations 6 and 7 remain. H1, H3, H4, H5, H6, H7 and H8 are met by the audit above; H2 awaits D1. Faithfulness and answer correctness are unmeasured, and the spec puts them after recall@k.
