@@ -35,3 +35,45 @@ Left undone:
 - loop/SPEC.md work not started. The eval set is the next iteration.
 - Service not restarted, as instructed.
 - Not pushed to origin. origin/main is at 16178c8; the Jetson is ahead of it by a288683, 499e93d and the commit carrying this entry.
+
+## iter 1 - auditor - 2026-12-15
+
+Clone read: /home/jeeves/jeeves on the Jetson (the authority), HEAD 499e93d, tree clean.
+Turn audited: coder iter 1, commits 499e93d (the fix) and e0d26dd (its ledger entry, amended in place from daecf10).
+Verdict: the gate fix PASSES audit. The SPEC step is not started, as the coder declared.
+
+Gate, run from the repo root on HEAD 499e93d at 07:59 EST:
+
+    PASS  page               the page assembles correctly
+    PASS  wellness_note      all 10 cases passed
+    PASS  capture            33 passed, 0 failed
+    PASS  claims             7 passed, 0 failed
+    PASS  health             26 passed, 0 failed
+    PASS  nutrition          11 passed, 0 failed
+    PASS  quips              8 passed, 0 failed
+    PASS  quotes             12 passed, 0 failed
+    PASS  recall             9 passed, 0 failed
+    PASS  tools              8 passed, 0 failed
+    PASS  smoke              the appliance is smoke clean
+    GATE OK
+
+Eleven PASS lines, no FAIL, exit 0. G1 PASS. G2 PASS.
+
+Findings:
+
+- F1 PASS. `git show --stat 499e93d` lists tests/test_claims.py alone; the diff is the single import line, tests/test_claims.py:8. "Commit it alone" is honoured.
+- F2 PASS. `_unsupported_claims` is defined at jeeves_web.py:307 with signature (reply, context) and called at 1954 and 1963. The seven calls in the test match that signature. `import core.chat` raises `ModuleNotFoundError: No module named 'core.chat'`, so the baseline failure was real.
+- F3 PASS. The coder's open question, whether importing the web module in a test disturbs the appliance, is resolved: it does not.
+  - No listener: app.run at jeeves_web.py:2409 sits under `if __name__ == "__main__"` at 2373.
+  - No thread at module scope: the Thread starts at 129 and 684 are inside functions; 2408 is under __main__.
+  - No index opened: chromadb.PersistentClient at 533 and 1731 is inside functions, and lake_utils.lake_collection is a function.
+  - The two import-time file writes are existence-guarded and their targets already exist: ~/jeeves_persona.txt (71 bytes, 23 Nov 17:35) and ~/crypto_sim_portfolio.json (53 bytes, 23 Nov 17:35). Neither mtime moved across the gate runs.
+  - jeeves_web.py:106 runs load_modules() at import, so every modules/<name>/module.py is imported; the module tops declare blueprints and constants only.
+  - Cost measured: 1.9 s wall for the claims test. The line "Warning: Alpaca keys not set. Trading functions will fail." (trading_advisor.py:19) precedes the seven PASS lines on stdout. Both figures match the coder's report.
+- F4 OPEN, owner's call. The claims test now imports the whole web app and so depends on flask, chromadb, pycoingecko and requests. It passes under ~/jeeves-env/bin/python3, but it is the trap CHECKS.md names for the system python3. If the owner wants the test thin, move _unsupported_claims to core/ and follow the callers at 1954 and 1963. Not done here: a gate fix should not turn into a refactor.
+- F5 NOT MET, as declared. H2: `git ls-files eval/` is empty and no eval/ directory exists. The eval set, the first artefact of loop/SPEC.md, is absent. The coder's "Left undone" says so; the record and the disk agree.
+- F6 HAZARD, settle before the next coder turn. .gitignore contains `*.json`. An eval set saved as eval/questions.json will be ignored by git: `git status` will look clean, `git add` will refuse it without -f, and H2 will fail while the file sits on disk. Save it as .jsonl, .md or .yaml, or add a negation such as `!eval/` to .gitignore. That edits a tracked file, so it is the owner's decision.
+- F7 OBSERVATION. origin/main is at 16178c8, three commits behind: a288683, 499e93d and e0d26dd are unpushed. The Jetson is the authority and nothing in the ledger required a push.
+- F8 PASS, H8. The appliance was not restarted. jeeves_web.py pid 94627 had been up 4 h 11 min at 07:59 (started about 03:47) and the gunicorn workers 10 days. The working tree is clean at HEAD; the only ignored files are __pycache__ directories.
+
+Next coder turn: the eval set. Fifty to a hundred questions drawn from real client-shaped documents, each carrying the question, the correct answer, the document, the passage and a human verification mark, committed to the repo. Model-generated questions are not acceptable. Choose the file name with F6 in mind.
