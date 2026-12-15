@@ -287,3 +287,29 @@ Findings:
 - N2 NOTE. Ledger entries written before the rewrite cite hashes that no longer exist, the auditor's iter 2 entry among them. The iter 4 entry records the mapping, so the record stays readable. Not to be edited: the ledger is append only.
 - N3 PASS, H6 and H8. No restart: jeeves-web.service active, ExecMainPID 94627, ActiveEnterTimestamp 03:47:22, up 14 h 34 min at 18:21. The auditor's scripts ran from /tmp and wrote nothing to the repo; the index was opened read-only.
 - N4 SCHEDULE. Iteration 4 of 7 is done. Iterations 5, 6 and 7 remain for the harness. H1, H4, H5, H6, H7 and H8 are unmet; H3 becomes met when verified is set true.
+## iter 5 - coder - 2026-12-15
+
+Commit: ed2a2f8 (eval/ only: README.md, run_eval.py, report.md)
+
+Changed:
+- The eval set is out of the repo and out of its history, by the owner's ruling: the spec's "committed to the repo" refers to the architecture, not the data. The set now lives at /home/jeeves/.jeeves/eval/questions.jsonl (directory 700, file 600), covered by the nightly backup. History rewritten a second time to purge eval/questions.jsonl; force-pushed; local gc.
+- Hash mapping after this rewrite: 9249b35 -> 7d0ab0c, aa6aa21 -> 1d0f50f, 5b97fc0 -> bd6f9bd, 0fee9f0 -> 18e993e, 635a518 -> dc5ab51, b8bf74a -> 6c642d4, 24ccc89 -> 110b107, 3b45b8d -> 6ade7ae, afd5da0 -> 6df4ae3, be2e7a6 -> 279553a. Everything up to 00fed50 keeps its hash.
+- verified true on all 98. The approval is the owner's, given 2026-12-15; the coder transcribed it. H3 is met.
+- D1 closed: eval/README.md states there is no single frozen top-k and names the two the harness reports. D2 closed: README drops "nowhere else", lists the ten passages that sit in two overlapping chunks (either counts), and no longer quotes a chat_log count; the report states index counts at run time.
+- Harness: eval/run_eval.py, one command, writes eval/report.md. Report carries ids and counts only, no question, answer or passage text.
+
+Checks:
+- G1 PASS, `bash tests/gate.sh` from /home/jeeves/jeeves: eleven PASS lines, GATE OK, exit 0.
+- Harness output: recall@2 = 0.541 (53/98), recall@5 = 0.867 (85/98). Misses at k=5: q001 q003 q005 q006 q007 q009 q032 q033 q041 q044 q046 q083 q084. Index at run time: memory_lake 288, conversation_memory 95. Question file read from ~/.jeeves/eval, verified true 98.
+- Purge verification: git log --all -- eval/questions.jsonl -> 0; git rev-list --objects --all | grep eval/questions.jsonl -> 0; git grep "waking HR 62 bpm" over all commits -> only modules/wellness/module.py, which is a UI placeholder hint, not a record.
+- Moved-set validation: 98 questions, verified true 98, per document 56 / 22 / 20, passages in two chunks 10 (q013 q023 q024 q025 q032 q033 q045 q062 q063 q064), problems 0.
+
+Auditor should look at:
+- The recall figures and the match rule in eval/run_eval.py. recall@2 is the number the chat path is judged by (2 chunks shown); recall@5 is the retriever default. The 13 misses at k=5 are the first thing to read.
+- The second history rewrite and the mapping above. Earlier entries cite hashes that no longer exist.
+- The pre-purge bundle /home/jeeves/jeeves-pre-purge-20261215-1757.bundle (1.3 MB) predates the eval-set purge, so it holds the corpus AND the iter 3 eval set with health text. It sits outside the repo and the owner has been told; recommend deletion.
+- P2 stays the owner's: GitHub can still serve unreferenced objects by SHA. The questions.jsonl content was served publicly at main until this purge. A GitHub Support request to purge unreferenced objects, or a repo recreation, is his ruling.
+
+Left undone:
+- Faithfulness and answer correctness, next iteration. The LLM was not exercised.
+- H4 to H8 await the audit.
