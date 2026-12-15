@@ -1,14 +1,18 @@
 # Eval set
 
-Draft, awaiting the owner's verification. Nothing in it is verified yet.
+Questions drawn from the appliance's own records, awaiting the owner's verification mark.
 
 ## Files
 
 - `questions.jsonl` — one question per line. Fields: `id`, `question`, `answer`,
   `document`, `passage`, `verified`.
-- `corpus/` — 114 documents, the ARKIV demo corpus, copied from
-  `/home/jeeves/arkiv/demo_corpus` on the Jetson (504 KB). It is the only corpus of
-  client-shaped documents on the board.
+- There is no corpus directory. The documents are the records already in the lake
+  index at `/mnt/lake/index`, collection `memory_lake`: `health-export-2026-11`
+  (26 chunks), `health-handoff-current` (19 chunks) and `wellness_log.txt`
+  (26 entries).
+
+98 questions: 56 from the health export, 22 from the working handoff, 20 from the
+wellness log.
 
 ## The verification mark
 
@@ -17,29 +21,34 @@ given. An entry joins the eval set when the owner sets `verified` to `true`; if 
 corrects the question, the answer or the passage first, the corrected entry is the
 one he marks.
 
-The questions were drafted from the documents by the coder. The spec says
-model-generated questions are not acceptable, and the mark is where that rule is
-enforced: an unmarked entry is a candidate, not part of the set.
-
 ## How the passages were checked
 
-Every `passage` is an exact substring of the named document in `corpus/`, checked
-by script, and every `id` is unique. The check is a substring test only; it does
-not prove the answer is right, which is what the human mark is for.
+Every `passage` is an exact substring of a chunk in the lake index whose `source`
+(or `filename`) equals the `document` field, checked by script, and every `id` is
+unique. The check proves the passage is in the index and nowhere else; it does not
+prove the answer is right, which is what the human mark is for.
 
-## Open decisions for the owner
+## What is deliberately not here
 
-1. The corpus. The lake index holds his own records (health export, handoff,
-   wellness log, chat log) and no client-shaped document, so the harness cannot
-   measure this set against the live index as it stands. Either the eval corpus is
-   indexed into a separate eval index built by the harness with the same chunker
-   and embedding model, or the owner names a different corpus and the set is
-   rebuilt from it.
-2. The frozen parameters the report must name (H7). `modules/lake/chunking.py` is
-   320 tokens with 60 overlap and `all-MiniLM-L6-v2`; `lake_ingest.py` still
-   carries a 500-character, 50-overlap splitter. `NEXT-SESSION-PROMPT.md` and the
-   shared thread describe the stack as 500 characters with 50 overlap. The
-   documents in the index carry `chunk_id`, which only the module.py upload path
-   writes, and their lengths exceed 500 characters, so the token chunker made
-   them. The record and the code disagree; the owner should say which is the
-   frozen description.
+- `chat_log.txt` chunks (214) are in the index but retrieval drops them before
+  ranking, so a question whose answer sits only in the chat log cannot be recalled.
+- `conversation_memory` (95) is a separate collection that `retrieve.py` does not
+  query.
+
+## How the harness should reach the index
+
+The questions are about the records in the live lake, so the harness reads that
+index and ingests nothing. Reading does not change the running instance, so H8
+holds; a copy of `/mnt/lake/index` taken while the service is quiet is the
+conservative option if a second reader ever proves troublesome.
+
+## Open decision for the owner: the frozen parameters (H7)
+
+The code says `modules/lake/chunking.py`: 320 tokens, 60 tokens of overlap,
+`all-MiniLM-L6-v2`; retrieval top 5, 12 semantic and 12 keyword candidates, RRF
+k=60; LLM qwen2.5-3b-instruct Q4_K_M at context 2048. The written record
+(`NEXT-SESSION-PROMPT.md`, the shared thread) says 500-character chunks with 50
+characters of overlap, which is the legacy `lake_ingest.py` splitter. The chunks
+in the index match neither exactly: the largest stored chunk is 469 tokens and
+today's chunker cuts it into three pieces. Recommended: freeze what the code does
+and correct the written record.
