@@ -60,8 +60,9 @@ recall@k is currently unmeasurable.
   instead of the same opening forty events every request. Still needs Randy to
   reproduce the failure once: `journalctl -u jeeves-web | grep "STT trace"`.
 - **4. The installed app.** Unchanged. Pixel Launcher crashes when adding it, the
-  manifest is valid and no-store, Firefox cannot install web apps. Brave, from the
-  tunnel URL, is the only path that has worked.
+  manifest is valid and no-store, Firefox cannot install web apps. He uses Firefox
+  and Chrome on the tunnel URL day to day. The earlier note that Brave was the only
+  path that had worked was wrong (owner's correction, 2026-12-15).
 - **5. The cut-over to amanuensis.** Needs a restart he has to ask for.
 - **6. Bigger hardware.** 7B at Q4_K_M is about 4.4 GB of weights and fits with
   roughly 1.5 GB spare. 14B at Q4 is about 8.5 GB and does not fit on 8 GB at
