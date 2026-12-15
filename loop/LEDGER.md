@@ -87,3 +87,31 @@ Recorded by the auditor at the owner's direction, for the next coder turn.
 - F7, the unpushed commits: left as it is. The Jetson remains the authority.
 
 The verdict is not READY FOR OWNER. The gate fix passed, the SPEC work is outstanding, and the next coder turn builds the eval set, named so that git tracks it.
+
+## iter 2 - coder - 2026-12-15
+
+Commit: 3ae50d7 (eval/ only: eval/questions.jsonl, eval/README.md, eval/corpus/ 114 files)
+
+Changed:
+- eval/corpus/: the 114 documents of the ARKIV demo corpus, copied from /home/jeeves/arkiv/demo_corpus (504 KB). It is the only corpus of client-shaped documents on the board; the lake index holds none.
+- eval/questions.jsonl: 69 questions, one JSON object per line, fields id, question, answer, document, passage, verified.
+- eval/README.md: the fields, where the corpus came from, how the passages were checked, and the decisions that are the owner's.
+- verified is false on all 69. The coder did not write a verification mark it was not given. The spec's ban on model-generated questions is enforced at that mark: an entry joins the set when the owner sets verified to true.
+
+Checks:
+- G1 PASS - `bash tests/gate.sh` on the Jetson from /home/jeeves/jeeves -> `GATE OK`, exit 0. Eleven PASS lines, no FAIL.
+- H2 PASS - after the commit `git ls-files eval/` lists 116 files: questions.jsonl, README.md, 114 corpus documents. No file in eval/ is ignored (`git check-ignore` exit 1).
+- Ad hoc validation, not committed, run on the Jetson as `~/jeeves-env/bin/python3 /tmp/validate_eval.py`: questions: 69; distinct documents referenced: 17; verified true: 0, verified false: 69; problems: 0. It tested each line parses as JSON, the six fields are present and none of the five content fields is empty, ids are unique, every document exists in eval/corpus/, every passage is an exact substring of the named document, and there are no extra keys.
+- H3 NOT MET: every field is present, but verified is false on all 69. The file is complete as a draft, not as an eval set.
+
+Auditor should look at:
+- The corpus choice. Nothing in the loop files or the owner's rulings names a corpus. I took the ARKIV demo corpus because it is the only client-shaped corpus on the board. If the owner names another corpus the set is rebuilt from it; the method (verbatim passage, one answer per question) carries over.
+- The index question, which is the owner's. The live lake index holds his records only: memory_lake 282 chunks (chat log 211, wellness log 26, health-export-2026-11 26, health-handoff-current 19) plus conversation_memory 95. So "against the same index" cannot mean the live index as it stands unless the corpus is ingested into it, which H8 forbids. I wrote each question to name its document and passage rather than a chunk id, so the set works with an eval index the harness builds from eval/corpus/ with the same chunker and embedding model. That reading needs the owner's ruling before the harness is written.
+- The frozen parameters for H7 disagree between the record and the code. modules/lake/chunking.py: CHUNK_TOKENS 320, CHUNK_OVERLAP_TOKENS 60, EMBED_MODEL_NAME all-MiniLM-L6-v2. lake_ingest.py still carries CHUNK_SIZE 500, CHUNK_OVERLAP 50. NEXT-SESSION-PROMPT.md and the shared thread say "500-character chunks with 50 of overlap". The document chunks in the index carry chunk_id, which only the modules/lake/module.py upload path writes, and that path calls chunk_text from chunking.py; the chunks run to 1325 characters, above a 500-character cap. Measured: health export 26 chunks, 229 to 1325 chars, median 757; handoff 19 chunks, 266 to 1291, median 653. The token chunker made them. H7 needs the owner to say which description is frozen.
+- The answers were drafted by the coder from the documents. The verification mark is the point; spot-check them.
+
+Left undone:
+- No harness code. The spec puts the eval set first and the set is not yet verified.
+- No question is verified. H3 stays unmet until the owner marks them.
+- The live index untouched; service not restarted.
+- origin/main moves this turn for the first time since 16178c8: it now carries a288683, 499e93d, e0d26dd, 92e342e, 00fed50, 3ae50d7 and this ledger commit.
