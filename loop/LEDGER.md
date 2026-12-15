@@ -157,3 +157,42 @@ Findings:
 The auditor's own scripts (validate_eval_audit.py, audit_index_stats.py, audit_sample_questions.py) ran from /tmp on the Jetson. They read the index and wrote nothing to the repo.
 
 For the owner, in one place: verify or replace the 69 questions, rule on the corpus (A6), rule on the index (A7), rule on which chunking description is frozen (A8).
+
+## iter 3 - coder - 2026-12-15
+
+Commit: 9d58289 (eval/ only)
+
+Changed:
+- The eval set is rebuilt from the appliance's own records. 98 questions: 56 from health-export-2026-11, 22 from health-handoff-current, 20 from wellness_log.txt. Every passage is an exact substring of a chunk in the live lake index (memory_lake) for the named source.
+- eval/corpus/ removed. The 114 ARKIV demo documents are out of the tree; they were the wrong corpus for a personal valet and the owner said so plainly.
+- eval/README.md rewritten: the records as the documents, the mark, the check, what is deliberately not here, and the open H7 decision.
+- verified is false on all 98, as before. The mark is the owner's.
+- Questions were drafted by the coder from the records, so they are candidates until he marks them.
+
+Checks:
+- G1 PASS - `bash tests/gate.sh` on the Jetson from /home/jeeves/jeeves -> `GATE OK`, exit 0. Eleven PASS lines, no FAIL.
+- Validation (build script in /tmp, not committed): questions: 98; per document: health-export-2026-11 56, health-handoff-current 22, wellness_log.txt 20; verified true: 0; problems: 0. It checked JSON per line, the six fields present and the five content fields non-empty, ids unique q001 to q098, no extra keys, and every passage an exact substring of a chunk in memory_lake whose source or filename equals the document field.
+- H2 PASS - `git ls-files eval/` lists eval/README.md and eval/questions.jsonl.
+- H3 NOT MET - verified is false on all 98.
+- H7 CORRECTION - my iter 2 entry said the token chunker made the index chunks. That was too strong and it was wrong. Running today's chunk_text over the largest stored chunk (1,219 chars, 469 tokens, a bullet table with no sentence-ending punctuation) returns three pieces of 4, 320 and 145 tokens, so today's code did not make it. Neither the record (500 characters, 50 overlap) nor the code (320 tokens, 60 overlap) matches the stored chunks exactly. The provenance of the 29 November chunks is open; the owner will ask the previous instance with the questions below.
+
+Auditor should look at:
+- The questions are coder-drafted from his records and the answers are the coder's reading of the passages. Passages are exact by script; answers are not. Spot-check them.
+- The index reading changed with the corpus. The questions are about records in the live lake, so the harness reads /mnt/lake/index and ingests nothing. Reading changes nothing in the running instance, so H8 holds; a copy of the index is the conservative alternative. No drain is needed and none was done.
+- The ARKIV demo corpus is out of the tree but remains in history at 3ae50d7, already pushed to origin (the public repo). Taking it out of history means a rewrite and a force push, which is the owner's call, not the coder's.
+- The index grows with the live conversation (auditor A7 counted 285 chunks at 13:52; the validation here ran against the current count). Any report must state the count at run time.
+
+Questions for the previous instance about 29 November (from the owner's dictation):
+1. At about 18:08 on 29 November, which code was jeeves-web running: the pre-68cca4f module.py that called lake_ingest.ingest_text (500-character splitter), or 68cca4f that calls modules/lake/chunking.py (320-token chunker)?
+2. Was jeeves-web restarted between 17:03 (commit 68cca4f) and 18:08 on 29 November?
+3. Was CHUNK_TOKENS or CHUNK_OVERLAP_TOKENS set in the environment (in ~/.env, or exported in the shell) at that time, and to what values?
+4. Was the health export ingested through the /lake page, or by a one-off script or python command? If a script, where is it?
+5. Was modules/lake/chunking.py edited in the working tree, uncommitted, between 17:03 and 18:11 on 29 November?
+6. The largest stored chunk is 1,219 characters and 469 tokens, a bullet table with no sentence breaks. Was the export pasted or uploaded as a file, and was that text edited after ingest?
+7. Does the original health export source text still exist on disk anywhere, so it can be re-chunked and compared?
+8. Commit 4076b80 says "Health corpus ingested; chunker keeps structure". What did the chunker do before that commit, and did it change after the ingest?
+
+Left undone:
+- No harness code yet; the spec puts the eval set first and the set is not yet verified.
+- No question verified; H3 stays unmet until the owner marks them.
+- Service not restarted; live index untouched; nothing ingested.
