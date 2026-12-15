@@ -92,7 +92,7 @@ def _ddg_search(query, max_results=3):
             _log(query, "backend %s failed: %s" % (backend, exc))
     return []
 
-def search(query, max_results=3, daily_limit=50):
+def search(query, max_results=3, daily_limit=30):
     count = _load_daily_count()
     if count >= daily_limit:
         _log(query, f"Daily limit reached ({count})")

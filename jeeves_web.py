@@ -1616,11 +1616,11 @@ def chat():
                 "WEB_SEARCH_ENABLED=true in ~/.env and restart the service."
             )})
         try:
-            hits = web_search.search(query, max_results=5, daily_limit=50)
+            hits = web_search.search(query, max_results=5, daily_limit=30)
             if not hits:
                 simpler = _search_terms(stem)
                 if simpler and simpler.lower() != query.lower():
-                    hits = web_search.search(simpler, max_results=5, daily_limit=50)
+                    hits = web_search.search(simpler, max_results=5, daily_limit=30)
                     if hits:
                         query = simpler
         except Exception as exc:  # noqa: BLE001
@@ -1874,7 +1874,7 @@ def chat():
 
     # Web search fallback
     if not lake_context and config.WEB_SEARCH_ENABLED:
-        web_results = web_search.search(user_msg, max_results=3, daily_limit=50)
+        web_results = web_search.search(user_msg, max_results=3, daily_limit=30)
         if web_results:
             lake_context = "📡 Web results (nothing in your private lake):\n"
             for r in web_results:
