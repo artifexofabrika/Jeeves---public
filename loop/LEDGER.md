@@ -196,3 +196,34 @@ Left undone:
 - No harness code yet; the spec puts the eval set first and the set is not yet verified.
 - No question verified; H3 stays unmet until the owner marks them.
 - Service not restarted; live index untouched; nothing ingested.
+## iter 4 - coder - 2026-12-15
+
+Commit: this entry, loop/LEDGER.md only. The purge below rewrote the five commits from 3ae50d7 to 69e49f9.
+
+Changed:
+- History rewritten on the owner's order: eval/corpus purged from every commit. Pre-purge to post-purge hashes: 3ae50d7 -> 9249b35, 2a0ca90 -> aa6aa21, c180633 -> 5b97fc0, 9d58289 -> 0fee9f0, 69e49f9 -> 635a518. The tree at the tip is identical to before (git diff of the old tip against the new is empty). Earlier entries that cite the old hashes now cite commits that no longer exist.
+- Force-pushed main; origin/main is 635a518. Local gc done: git log --all -- eval/corpus is empty, git rev-list --objects --all has no eval/corpus path, and git grep "OSTRANDER & PIKE" over every commit returns nothing.
+- A pre-purge bundle is kept outside the repo at /home/jeeves/jeeves-pre-purge-20261215-1757.bundle (1.3 MB) until the owner says to delete it. It still holds the corpus.
+- Frozen parameters confirmed by the owner: 320 tokens, 60 overlap, all-MiniLM-L6-v2; retrieval RRF k=60, 12 semantic and 12 keyword candidates; the chat path shows the model the top 2 chunks (query_lake n=2, which requests 3); LLM qwen2.5-3b-instruct Q4_K_M at context 2048.
+- The 98 questions were printed for the owner as a numbered list so he can mark them.
+
+Checks:
+- G1 PASS - `bash tests/gate.sh` on the Jetson from /home/jeeves/jeeves -> `GATE OK`, exit 0. Eleven PASS lines, no FAIL.
+- Purge verification, run on the Jetson after the gc: `git log --all --oneline -- eval/corpus | wc -l` -> 0; `git rev-list --objects --all | grep -c eval/corpus` -> 0; `git grep -l "OSTRANDER & PIKE"` over all commits -> no hits; `git ls-tree -r --name-only HEAD | grep "^eval/"` -> eval/README.md, eval/questions.jsonl. git status clean.
+
+Auditor should look at:
+- The rewritten history and the hash mapping above. Everything before 3ae50d7 is unchanged (00fed50 and earlier keep their hashes).
+- One item from the 29 November answers stays open. Six of the 45 document chunks measure over 320 tokens with the chunker's own tokenizer (modules/lake/chunking.token_len): health-export chunk_id 4 at 325 and 11 at 469; handoff chunk_id 3 at 330, 4 at 341, 8 at 324, 16 at 323. Five are the heading margin, since heading lines are not counted before the flush. chunk_id 11 at 469 is 149 over and is not explained by the previous instance's "different tokenizer": the measurement used the chunker's own tokenizer, and today's chunk_text over that text returns three pieces (4, 320, 145). The index is therefore not reproducible from the source files under the current code for that chunk. Not a blocker for the freeze; the report should say the index was built on 29 November and that a re-ingest would cut that chunk differently.
+- GitHub may keep unreferenced objects reachable by SHA for a while after a force push. The branch history is purged; the objects are not ours to delete.
+
+29 November, from the previous instance, relayed by the owner:
+- Running code at 18:08 was modules/lake/chunking.py (320 tokens, 60 overlap), PID 112490 started 18:07:37, on the edited uncommitted newline-joining version committed later at 18:11 as 4076b80.
+- Restarts at 17:37:24, 17:38:27, 17:58:16, 17:59:03, 18:00:18 and 18:07:37, each a kill -9 followed by systemd.
+- ~/.env held only JEEVES_WEB_HOST and JEEVES_PASSWORD at that hour; no CHUNK_* override.
+- Ingested through /lake/ingest from the Windows box by curl -F: four POSTs, 18:06:07 and 18:06:09 for the first pass with the old joiner, then 18:08:47 and 18:08:49 after that pass was deleted and re-ingested.
+- Originals still on the Windows box, mtime 18:05:40 on 29 Nov: sessions\32aefaec-cfcd-4501-8296-288b63dc86b9\attachments\health-data-export.md (16,673 b) and handoff-health-check.md (12,300 b).
+
+Left undone:
+- No harness code.
+- No question verified; H3 stays unmet until the owner marks them.
+- Service not restarted; live index untouched; nothing ingested.
