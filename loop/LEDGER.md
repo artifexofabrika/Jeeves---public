@@ -227,3 +227,21 @@ Left undone:
 - No harness code.
 - No question verified; H3 stays unmet until the owner marks them.
 - Service not restarted; live index untouched; nothing ingested.
+## iter 4 - coder - owner rulings recorded - 2026-12-15
+
+Rulings, not a code turn. The turn for the auditor to audit is still iter 4, commit b8bf74a (the purge). The only code change in this commit is a correction to NEXT-SESSION-PROMPT.md and NEXT-SESSION-PROMPT-2026-12-15.md, committed just before this entry as 24ccc89.
+
+Rulings, from the owner in conversation, 2026-12-15:
+1. The cap is raised from five to seven iterations; the coder refuses an eighth. The cap is not in the repo: it lives in Desktop\Daily Chat\context\amanuensis-loop-prompts.md lines 43 and 59, and both now say seven. The owner raised it so the harness gets built.
+2. The 98 questions are approved. At the start of iter 5 the coder sets verified true on all 98 and says in that entry that the approval is the owner's, given 2026-12-15, and that the coder only transcribed it.
+3. The name of his daily assistant is Crichton (C-R-I-C-H-T-O-N, from literary fiction). The handover already carries it (NEXT-SESSION-PROMPT.md:25, HANDOVER-2026-12-10.md:41, PORT-STATUS.md:32, parking-lot PL-55), and ~/.jeeves/settings.json reads self_name Crichton, user_name Randy. The "Beeker" in the coder's own memory was the slip and is corrected. The wellness log entries that say "Beaker" are his dictation of the retired name; they are records, not labels, and stay as they are.
+4. Phone access: he uses Firefox and Chrome on the tunnel URL. The handoff line that said Brave was the only path that had worked was wrong and is corrected in both NEXT-SESSION-PROMPT files (24ccc89).
+5. Health statements in the regular chat stay the normal capture path. The caution in the iter 4 report was narrow: do not replay old health statements from the export as a test, because each one is filed as a new record.
+6. Web search: the DDG-backed search fails in this harness (HTTP 202). A Bing results URL fetched directly works (tested with bing.com/search?q=...). The owner will supply a Brave Search API key if it keeps failing.
+
+For the auditor: the cycle is not finished while H1 to H8 are unmet. The owner approved the set and raised the cap to seven so the harness gets built. The next coder turn is iter 5 of 7.
+
+Left undone:
+- The verified flag is still false on all 98 until the iter 5 coder turn sets it.
+- No harness code yet.
+- Service not restarted; live index untouched.
