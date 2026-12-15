@@ -5,7 +5,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 
-from core.chat import _unsupported_claims
+from jeeves_web import _unsupported_claims
 
 results = []
 
