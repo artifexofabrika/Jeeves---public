@@ -29,7 +29,9 @@ Fifty to a hundred questions drawn from real client-shaped documents. Each one h
 - the document and the passage that contains it
 - a human verification mark
 
-Model-generated questions are not acceptable. The set is committed to the repo.
+Model-generated questions are not acceptable. The set lives on the appliance at
+`~/.jeeves/eval/questions.jsonl` and is covered by the backup. The repo carries the
+harness and the architecture, not the data (owner's ruling, 2026-12-15).
 
 ## Measures, in this order
 

@@ -17,28 +17,28 @@ def check(name, ok, detail=""):
 
 def stub_ask(question):
     # The answer written from the records quotes what it was given.
-    return "From your records: bloodwork in March said ferritin 18."
+    return "From your records: the invoice in March said balance 18."
 
 
 def stub_lookup(query):
-    if "ferritin" in query or "bloodwork" in query:
-        return ["2026-03-14: bloodwork, ferritin 18 ng/mL", "2026-03-14: vitamin D 32 ng/mL"]
+    if "invoice" in query or "balance" in query:
+        return ["2026-03-14: invoice, balance 18 USD", "2026-03-14: meter reading 32"]
     return []
 
 
 # 1. The model asks for the records, and gets an answer written from them.
-text, escalated = tools.escalate("LOOKUP: bloodwork ferritin", "what did the bloodwork say in March",
+text, escalated = tools.escalate("LOOKUP: invoice balance", "what did the invoice say in March",
                                  ask=stub_ask, lookup=stub_lookup)
-check("a lookup is executed", escalated and "ferritin 18" in text, text)
+check("a lookup is executed", escalated and "balance 18" in text, text)
 
 # 2. Asked for records that are not there, it says so rather than inventing.
-text, escalated = tools.escalate("LOOKUP: knee mri", "what did the MRI say",
+text, escalated = tools.escalate("LOOKUP: survey 2025", "what did the survey say",
                                  ask=stub_ask, lookup=stub_lookup)
 check("an empty lookup is admitted", escalated and "found nothing" in text, text)
 
 # 3. An ambiguous question is put back to him as a question.
-text, escalated = tools.escalate("ASK: which knee, the left or the right",
-                                 "how is the knee", ask=stub_ask, lookup=stub_lookup)
+text, escalated = tools.escalate("ASK: which invoice, the March or the April one",
+                                 "which invoice was that", ask=stub_ask, lookup=stub_lookup)
 check("a question back is passed on", escalated and text.endswith("?"), text)
 check("the question is short", len(text.split()) <= 10, text)
 
@@ -49,14 +49,14 @@ check("an ordinary answer is not altered",
       text == "The capital of France is Paris." and escalated is False, text)
 
 # 5. A malformed request is not acted on.
-text, escalated = tools.escalate("LOOKUP:", "what did the bloodwork say",
+text, escalated = tools.escalate("LOOKUP:", "what did the invoice say",
                                  ask=stub_ask, lookup=stub_lookup)
 check("an empty lookup is ignored", escalated is False, text)
 
 # 6. The contract is in the prompt, so the model knows the moves exist.
-prompt = tools.prompt_with_contract("how is the knee", rules="Be brief.")
+prompt = tools.prompt_with_contract("how is the invoice", rules="Be brief.")
 check("the prompt offers both moves",
-      "LOOKUP:" in prompt and "ASK:" in prompt and "how is the knee" in prompt, prompt[:120])
+      "LOOKUP:" in prompt and "ASK:" in prompt and "how is the invoice" in prompt, prompt[:120])
 check("the rules are kept in front", prompt.startswith("Be brief."), prompt[:40])
 
 failed = results.count(False)

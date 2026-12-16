@@ -150,10 +150,10 @@ def summarise(entries, month=None):
     return {"month": month, "days": sorted(days), "counts": counts, "weights": weights}
 
 
-def observations(entries, days=14):
+def observations(entries, days=14, today=None):
     """Short, checkable remarks. Each one is arithmetic over the entries."""
     notes = []
-    today = datetime.date.today()
+    today = today or datetime.date.today()
     cutoff = (today - datetime.timedelta(days=days)).isoformat()
 
     alcohol_days = set()
@@ -185,7 +185,7 @@ def observations(entries, days=14):
     return notes
 
 
-def summary_for(entries):
+def summary_for(entries, today=None):
     """Everything the Health tab draws, and everything chat can answer."""
     w = weight_points(entries)
     h = heart_points(entries)
@@ -198,7 +198,7 @@ def summary_for(entries):
         "heart_average": average(h),
         "calorie_average": average(c),
         "weight_change": (w[-1][1] - w[0][1]) if len(w) > 1 else 0.0,
-        "notes": observations(entries),
+        "notes": observations(entries, today=today),
     }
 
 

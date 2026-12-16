@@ -23,7 +23,7 @@ and gives a false failure.
 | # | Check | How | Expected |
 |---|---|---|---|
 | H1 | One command | the documented command, from the repo root | exit 0, writes a report |
-| H2 | Eval set committed | `git ls-files eval/` | the questions file is tracked |
+| H2 | Eval set on the appliance | `ls -l ~/.jeeves/eval/questions.jsonl`, then `git ls-files eval/` | the file exists at mode 600 with 98 lines, and no questions file is tracked (the repo carries the architecture, not the data) |
 | H3 | Every question complete | a loader check | id, question, answer, document, passage, verified |
 | H4 | Retrieval measured without the answer | read the code | the retriever receives only the question |
 | H5 | Reproducible | run twice on the same inputs | identical recall@k |

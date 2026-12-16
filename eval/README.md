@@ -53,9 +53,14 @@ The owner's mark is what makes an entry part of the set.
 
     ~/jeeves-env/bin/python3 eval/run_eval.py
 
-Writes `eval/report.md`: recall@2 and recall@5, the missed ids, the frozen
-parameters and the index counts at run time. The report carries no question,
+Writes `~/.jeeves/eval/report.md`, outside the repo, so a run leaves the tree clean.
+The report carries recall@2 and recall@5, faithfulness, answer correctness, the
+missed ids, the frozen parameters and the index counts at run time, and no question,
 answer or passage text.
 
-Faithfulness and answer correctness are not measured yet; per the spec they come
-after recall@k.
+- Faithfulness: every figure in the answer appears in the two chunks shown to the
+  model (`jeeves_web._unsupported_figures`, the check the live path already runs).
+- Answer correctness: normalised token recall of the recorded answer in the model's
+  reply, deterministic, no judge model.
+- The harness calls the local llama-server with the top 2 chunks and temperature 0.
+  Do not run it while he is chatting; one llama-server serves both.

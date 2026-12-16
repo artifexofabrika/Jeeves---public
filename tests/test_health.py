@@ -1,4 +1,5 @@
 """The month and the trends, answered by arithmetic over dated entries."""
+import datetime
 import os
 import sys
 
@@ -38,7 +39,7 @@ check("three readings this month, November excluded", len(s["weights"]) == 3, s[
 check("the numbers are numbers", [v for _, v in s["weights"]] == [243.4, 242.8, 242.0], s["weights"])
 check("meals counted", s["counts"].get("food", 0) >= 4, s["counts"])
 
-drawn = health.summary_for(ENTRIES)
+drawn = health.summary_for(ENTRIES, today=datetime.date(2026, 12, 5))
 check("heart readings parsed", [v for _, v in drawn["hearts"]] == [62, 68], drawn["hearts"])
 check("heart average is arithmetic", round(drawn["heart_average"]) == 65, drawn["heart_average"])
 check("calorie readings parsed", [v for _, v in drawn["calories"]] == [600, 850], drawn["calories"])
