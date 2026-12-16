@@ -406,3 +406,54 @@ Auditor should look at:
 Left undone:
 - Iteration 7 remains (audit of this turn).
 - Nothing else open from the spec: recall@k with its k, faithfulness and answer correctness are all in one command and one report.
+
+## iter 6 - auditor - 2026-12-16
+
+Clone read: /home/jeeves/jeeves on the Jetson (the authority), HEAD 96faf3a, tree clean.
+Turn audited: iter 6 coder, 1a2fff7 (nine files) and 96faf3a (its ledger entry). Iteration 6 of 7.
+Verdict: PASS. The spec's "done means" is met: one command runs the harness on the frozen pipeline, writes a report carrying recall@k with its k, faithfulness and answer correctness, and two full runs reproduce it exactly. The next coder turn, iteration 7, is READY FOR OWNER and stop. Three questions below are the owner's, not defects.
+
+Gate, run from the repo root on HEAD 96faf3a at 07:15 EST:
+
+    PASS  page               the page assembles correctly
+    PASS  wellness_note      all 10 cases passed
+    PASS  capture            33 passed, 0 failed
+    PASS  claims             7 passed, 0 failed
+    PASS  health             26 passed, 0 failed
+    PASS  nutrition          11 passed, 0 failed
+    PASS  quips              8 passed, 0 failed
+    PASS  quotes             12 passed, 0 failed
+    PASS  recall             9 passed, 0 failed
+    PASS  tools              8 passed, 0 failed
+    PASS  smoke              the appliance is smoke clean
+    GATE OK
+
+Eleven PASS lines, no FAIL, exit 0. G1 PASS. G2 PASS.
+
+Exposure first.
+
+- E1 ALERT, pre-existing, not introduced this turn. tests/test_health.py is tracked and the repo is public, and its fixtures carry three weight figures and a heart-rate figure that are present in memory_lake. I checked the values against the index and they match; they are not invented examples. This is the same class the owner had genericised in tests/test_claims.py and tests/test_tools.py this turn; the coder did not flag this file. Options: genericise the health fixtures the same way (a small coder task, one commit), or leave them, since three weights and a heart rate name no one and sit among other test data. His call. No value is repeated here.
+- E2 CONFIRMED CLEAN. main serves neither file: raw.githubusercontent.com for eval/questions.jsonl and eval/report.md both return 404. The set and the report are off the branch. Old SHAs still serve the health set, as he accepted in his iter 5 ruling 1; unchanged from the iter 5 audit.
+- E3 NOTE, small. The iter 6 ledger entry quotes q092's question verbatim, and the ledger is public. One question is a small thing, but it is the class of text the ruling keeps off the repo. A description by id alone would have done. Nothing to do about it now; recorded so it does not repeat.
+
+Findings:
+
+- B1 PASS. Commit scope. 1a2fff7 touches core/health.py, eval/README.md, eval/run_eval.py, loop/CHECKS.md, loop/SPEC.md, tests/test_claims.py, tests/test_health.py, tests/test_tools.py and deletes eval/report.md; 96faf3a is loop/LEDGER.md alone. eval/ in the tree is now README.md and run_eval.py.
+- B2 PASS, D1. loop/SPEC.md and loop/CHECKS.md now state the ruling. H2 as rewritten is checkable and checks out: ~/.jeeves/eval is mode 700, questions.jsonl is mode 600 with 98 lines, and `git ls-files eval/` lists no questions file.
+- B3 PASS, D2. The harness writes ~/.jeeves/eval/report.md. I ran it twice in full with --report to /tmp and `git status` was clean after both runs. The report is mode 664 inside the 700 directory, so it is not exposed; 600 would be tidier.
+- B4 PASS, D3. Commit 22b2294 is recorded as the owner's, author Randy Wolf, daily_limit 50 to 30.
+- B5 PASS, H4. Read in eval/run_eval.py: retrieval receives q["question"] and nothing else; the model receives the instruction, the two retrieved chunks and the question, never the recorded answer. The answer enters only in scoring.
+- B6 PASS, H5, the strongest result of the turn. Two full runs, 3 m 30 s each, gave reports byte-identical apart from the run stamp and the model time: recall@2 = 0.541 (53/98), recall@5 = 0.867 (85/98), faithful 97 / 98 (0.990) with q092 the only unfaithful id, mean token recall 0.588, full coverage 34 / 98 (0.347). The committed report matches on every line except the index count, which read 293 at 05:33 and 294 at 07:16. Greedy decoding at temperature 0 held across runs, so the whole pipeline, not just retrieval, reproduces.
+- B7 PASS, H6 and H8. One-shot on the Jetson, nothing left resident, tree clean. jeeves-web.service restarted at 03:47:29, which is the nightly backup cycle (backup-status.json last_success 03:47:30, archive jeeves-20261216-034729), not the coder. That archive was taken after the set was moved in, so the set is now in an archive, not merely covered in principle.
+- B8 PASS, H7. The report names chunking (320 tokens, 60 overlap, all-MiniLM-L6-v2, index built 2026-11-29), retrieval (12 and 12 candidates, RRF k=60, RETRIEVAL_TOP_K 5, authority weight 1.25), the chat path's 2 of 3, the LLM (qwen2.5-3b-instruct Q4_K_M, context 2048), temperature 0 and max_tokens 120, the match rule with the ten two-chunk passages, and the reproducibility statement.
+- B9 PASS, H3. 98 entries, keys exact, verified true on 98. Per the owner's iter 4 approval, transcribed by the coder.
+- B10 PASS, the date fix. core/health.py observations(entries, days=14, today=None) and summary_for(entries, today=None), with the production default unchanged, and the test passing 2026-12-05. I checked the remaining today()-dependent paths the suite exercises: test_health.py:62, 64, 72, 85 and 89 all hold on any date, because the assertions read the quoted record rather than the window. The gate is no longer time-dependent. One pre-existing line, test_health.py:62, ends in `== [] or True`, so that check can never fail; harmless, and it predates the loop.
+- B11 PASS, N2. The claims and tools fixtures keep the same numbers and the same assertions with the nouns changed; claims 7 passed and tools 8 passed.
+
+The owner's three questions, none of them a defect in the turn.
+
+- O1. The faithfulness number is figure-groundedness, not claim-level faithfulness. jeeves_web._unsupported_figures compares the figures in the reply against the figures in the context and the question; a wrong claim that carries no figure is not caught. The report says exactly this, so the number is honestly labelled. Accept 0.990 as the baseline measure, or ask for a claim-level check, which needs a rule set or a judge model and would be a new iteration.
+- O2. Answer correctness is normalised token recall of the recorded answer: 0.588 mean, 0.347 full coverage. Deterministic and reproducible, but it measures overlap, not truth; a correct answer in other words scores low. Accept it as the baseline, or add a judge.
+- O3. E1 above: the health fixtures in tests/test_health.py.
+
+Schedule: iteration 6 of 7 is done. Iteration 7 is the READY FOR OWNER turn, and the loop closes there unless the owner reopens it on O1, O2 or O3.
