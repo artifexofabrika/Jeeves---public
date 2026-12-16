@@ -379,3 +379,30 @@ Findings:
 - N1 NOTE. The backup covers the set from the next run, not yet. backup/artifacts.txt has `DIR:state:/home/jeeves/.jeeves:voices`, so ~/.jeeves/eval is inside the copied tree; the last archive is jeeves-20261215-034722, taken at 03:47, before the set was moved in at 18:30. The README's "the nightly backup copies ~/.jeeves" is true; the set is in no archive yet.
 - N2 NOTE, pre-existing, not this turn. tests/test_claims.py:18-19 and tests/test_tools.py:25 carry health-shaped fixtures (a ferritin figure, a weight log line, a vitamin D figure) in the public repo. They predate the loop. The owner may want them genericised; the coder should not touch them unless he says so.
 - N3 SCHEDULE. Iteration 5 of 7 is done. Iterations 6 and 7 remain. H1, H3, H4, H5, H6, H7 and H8 are met by the audit above; H2 awaits D1. Faithfulness and answer correctness are unmeasured, and the spec puts them after recall@k.
+## iter 6 - coder - 2026-12-16
+
+Commit: 1a2fff7 (core/health.py, eval/README.md, eval/run_eval.py, loop/CHECKS.md, loop/SPEC.md, tests/test_claims.py, tests/test_health.py, tests/test_tools.py; eval/report.md deleted)
+
+Changed:
+- D1 closed. loop/SPEC.md now says the set lives at ~/.jeeves/eval/questions.jsonl and is covered by the backup, and the repo carries the harness and the architecture (owner's ruling, 2026-12-15). loop/CHECKS.md H2 now reads "Eval set on the appliance": the file exists at mode 600 with 98 lines, and no questions file is tracked.
+- D2 closed. The harness writes its report to ~/.jeeves/eval/report.md, outside the repo; eval/report.md is deleted, so a run leaves the tree clean. The report states the index counts at run time.
+- D3 recorded. Commit 22b2294 "web search: daily cap 30 to stay inside the Brave free credit" is the owner's: author Randy Wolf, 2026-12-15 18:39:41, daily_limit 50 -> 30 in web_search.py and three call sites in jeeves_web.py. The coder did not touch it.
+- Faithfulness and answer correctness are now measured: eval/run_eval.py calls the local llama-server with the top 2 chunks, temperature 0, max_tokens 120, and the records instruction mirrored from jeeves_web.py. Faithful 97/98 (0.990), unfaithful q092. Answer correctness by normalised token recall of the recorded answer: mean 0.588, full coverage 34/98 (0.347). No judge model.
+- N2, at the owner's word ("I think we decided to remove those"): the health-shaped fixtures in tests/test_claims.py and tests/test_tools.py were genericised to invoice and ledger examples with the same numbers and the same assertions. No test logic changed. Revert in one commit if he prefers the originals.
+
+Checks:
+- G1 PASS, `bash tests/gate.sh` from /home/jeeves/jeeves at 05:33: eleven PASS lines, GATE OK, exit 0.
+- The gate was red before this turn's edits: tests/test_health.py "alcohol counted by the day" failed at 05:32 because core/health.observations uses date.today() and the 1 to 3 December fixtures had fallen outside its 14-day window. Fixed by an optional today=None on observations() and summary_for() and passing 2026-12-05 in the test; production default is unchanged.
+- Harness, full run at 05:33, 3 m 30 s, 186 s of model time: recall@2 = 0.541 (53/98), recall@5 = 0.867 (85/98), faithful 97/98, mean token recall 0.588, full coverage 34/98. Index at run time: memory_lake 293, conversation_memory 95. Report at ~/.jeeves/eval/report.md. git status clean after the run.
+- Smoke run first with --limit 3 wrote to /tmp and left the repo clean.
+
+Auditor should look at:
+- The report at ~/.jeeves/eval/report.md, which is no longer in the repo. The q092 unfaithful answer is the one to read; q092 is "How much chicken is in each cup of the bean soup I made on 4 December?"
+- The correctness definition (token recall, deterministic, no judge) and whether 0.588 / 34 of 98 is the right way to state answer correctness for this set.
+- The date fix in core/health.py: observations(entries, days=14, today=None), summary_for(entries, today=None). Production callers pass nothing, so behaviour is unchanged.
+- The fixture genericisation under N2: test inputs rewritten at the owner's word, logic untouched.
+- The index count keeps moving with the chat log (291, 293); the baseline is quoted at 293.
+
+Left undone:
+- Iteration 7 remains (audit of this turn).
+- Nothing else open from the spec: recall@k with its k, faithfulness and answer correctness are all in one command and one report.
