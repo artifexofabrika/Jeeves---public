@@ -81,6 +81,18 @@ def is_lookup_request(text):
     return any(p in low for p in _LOOKUP_PHRASES)
 
 
+def statements_in(text):
+    """The sentences that are not questions.
+
+    One breath often carries both: "How are we doing today? I had four eggs and
+    an ounce of cheese for breakfast this morning." The question belongs to
+    chat; the statement is a record. is_question() looked at the first word and
+    threw the whole utterance away.
+    """
+    parts = re.split(r"(?<=[.!?])\s+", (text or "").strip())
+    return [p.strip() for p in parts if p.strip() and not is_question(p)]
+
+
 def _weight_detail(said):
     m = re.search(r"\b(\d{2,3}(?:\.\d)?)\s*(lb|lbs|pounds|kg)\b", said, re.I)
     if m:
@@ -247,8 +259,13 @@ def split_items(text):
 def items_for(text):
     """What to record from one utterance: several items, or none."""
     said = (text or "").strip()
-    if not said or is_question(said):
+    if not said:
         return []
+    if is_question(said):
+        out = []
+        for part in statements_in(said):
+            out.extend(items_for(part))
+        return out
     if _THIRD_PERSON.search(said) and not _MY.search(said):
         return []
     command = re.search(r"\b(record|log|note)\b[^.?!]*?\b(\d{2,3}(?:\.\d)?)\b", said, re.I)
@@ -336,8 +353,10 @@ _STOP = {"a", "an", "the", "and", "with", "for", "of", "on", "in", "to", "my", "
 def might_be_record(text):
     """Could this be a statement about his body? Cheap, and deliberately generous."""
     said = (text or "").strip()
-    if len(said) < 8 or said.startswith("/") or is_question(said):
+    if len(said) < 8 or said.startswith("/"):
         return False
+    if is_question(said):
+        return any(might_be_record(p) for p in statements_in(said))
     if _THIRD_PERSON.search(said) and not _MY.search(said):
         return False
     return bool(_DOOR.search(said))

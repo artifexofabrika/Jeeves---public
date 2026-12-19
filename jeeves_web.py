@@ -761,13 +761,20 @@ LIVE_FACT_WORDS = ("price", "cost", "exchange rate", "how much is", "how much ar
                    "who won", "stock price", "share price", "quote", "market price",
                    "spot price")
 
-_ADVICE_WORDS = ("good ", "best ", "recommend", "suggest", "should i take",
-                 "worth taking", "what should i", "any ideas", "options for")
+_ADVICE_RE = re.compile(
+    r"\bgood\s+(?!(?:morning|afternoon|evening|night|day|luck|bye)\b)\w"
+    r"|\bbest\s+\w"
+    r"|\brecommend|\bsuggest|\bshould i take\b|\bworth taking\b"
+    r"|\bwhat should i\b|\bany ideas\b|\boptions for\b", re.I)
 
 
 def _wants_advice(low):
-    """A recommendation is a question about the world, not about his records."""
-    return any(w in (low or "") for w in _ADVICE_WORDS)
+    """A recommendation is a question about the world, not about his records.
+
+    "good morning" is a greeting, not a recommendation: the plain word "good"
+    sent it to the web.
+    """
+    return bool(_ADVICE_RE.search(low or ""))
 
 
 _QUERY_STOP = {"what", "whats", "what's", "is", "are", "was", "were", "the", "a", "an",
