@@ -457,3 +457,28 @@ The owner's three questions, none of them a defect in the turn.
 - O3. E1 above: the health fixtures in tests/test_health.py.
 
 Schedule: iteration 6 of 7 is done. Iteration 7 is the READY FOR OWNER turn, and the loop closes there unless the owner reopens it on O1, O2 or O3.
+## iter 7 - coder - 2026-12-19
+
+Commit: 9556e7a (core/capture.py, jeeves_web.py, tests/test_capture.py, tests/test_claims.py)
+
+Owner-directed. The spec's done condition was met at iter 6 (auditor PASS). This turn is the owner's morning fix, taken at his word, and the loop closes here at iteration 7 of 7.
+
+Changed:
+- A look-up is no longer captured as a record. core/capture.py gains is_lookup_request(); jeeves_web.py skips the health capture for it. On 19 December at 08:05 "Please search the internet for ... supplement stacks for better memory, alertness, and energy" was stored as a supplement entry and answered "Logged: ...", so the search never ran.
+- A recommendation question now searches the web even when the lake returned weak hits. jeeves_web.py gains _wants_advice(); the web fallback runs when the lake is empty or the question asks for a recommendation, and labels the results as general information when records are also present. At 08:04 "I need to find a good neutropic stack for having more energy and alertness in my age of 56 years" came back as the records-only refusal because a demographics chunk (age 56) filled lake_context and the fallback only ran on an empty lake.
+- The junk wellness entry from 08:05 was deleted from memory_lake (id wellness_c8cbbb32-acf7-48b7-a67e-c455a10079ad). memory_lake 295 -> 294. The chat log entry stays as the record of the exchange.
+- Tests: two checks in tests/test_capture.py (look-up true, supplement statement false) and two in tests/test_claims.py (recommendation true, records question false).
+
+Checks:
+- G1 PASS, `bash tests/gate.sh` from /home/jeeves/jeeves at 08:31: eleven PASS lines, capture 35 passed (was 33), claims 9 passed (was 7), GATE OK, exit 0.
+- Brave sanity: "good nootropic stack for energy and alertness age 56" returned 3 hits (creatine, L-theanine). Daily count for 2026-12-19 is 1.
+- Service not restarted, per the loop rule. The fix is live after `sudo systemctl restart jeeves-web.service`, which is the owner's command.
+
+Auditor should look at:
+- is_lookup_request() in core/capture.py and the guard in jeeves_web.py. "search" is a substring test; is it too broad, for example "I searched the pantry for eggs"?
+- _wants_advice() and the web fallback. "good " and "best " are broad, and the Brave cap is 30 a day.
+- Whether a recommendation should still search when the lake has a strong hit, or only when the hit is weak.
+
+Left undone:
+- Restart for the fix to take effect.
+- No further coder turns without a new cycle and a new spec.
