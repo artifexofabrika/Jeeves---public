@@ -5,7 +5,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 
-from jeeves_web import _unsupported_claims
+from jeeves_web import _unsupported_claims, _wants_advice
 
 results = []
 
@@ -41,6 +41,12 @@ check("plain prose with no specifics passes", _unsupported_claims("Paris is the 
 check("a result word with records supplied is not a claim",
       _unsupported_claims("Within range for the meter reading of 32.", "2026-03-14: meter reading 32") == [],
       _unsupported_claims("Within range for the meter reading of 32.", "2026-03-14: meter reading 32"))
+
+# 19 December: a recommendation question is about the world, not his records.
+check("a recommendation question is not a records question",
+      _wants_advice("i need to find a good nootropic stack for my age of 56 years") is True)
+check("a records question is not a recommendation",
+      _wants_advice("what is my weight today") is False)
 
 failed = results.count(False)
 print("\n%d passed, %d failed" % (len(results) - failed, failed))

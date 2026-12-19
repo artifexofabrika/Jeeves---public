@@ -761,6 +761,14 @@ LIVE_FACT_WORDS = ("price", "cost", "exchange rate", "how much is", "how much ar
                    "who won", "stock price", "share price", "quote", "market price",
                    "spot price")
 
+_ADVICE_WORDS = ("good ", "best ", "recommend", "suggest", "should i take",
+                 "worth taking", "what should i", "any ideas", "options for")
+
+
+def _wants_advice(low):
+    """A recommendation is a question about the world, not about his records."""
+    return any(w in (low or "") for w in _ADVICE_WORDS)
+
 
 _QUERY_STOP = {"what", "whats", "what's", "is", "are", "was", "were", "the", "a", "an",
                "going", "to", "be", "will", "it", "in", "at", "of", "on", "today", "now",
@@ -1483,17 +1491,22 @@ def chat():
 
     # ---- A health statement is a record, not a chat message ------------
     # The model reads first, with a schema and 500 tokens to finish; the rule
-    # splitter answers only when the model returns nothing usable.
-    try:
-        health_items = _model_items(user_msg)
-    except Exception as exc:  # noqa: BLE001 - a bad reply must not break chat
-        print("capture: model read failed: %s" % exc, flush=True)
-        health_items = []
-    if not health_items:
+    # splitter answers only when the model returns nothing usable. A look-up is
+    # a request for information, not a record: on 19 December "Please search the
+    # internet for ... supplement stacks" was stored as a wellness entry and the
+    # search never ran.
+    health_items = []
+    if not capture_core.is_lookup_request(user_msg):
         try:
-            health_items = capture_core.items_for(user_msg)
-        except Exception:
+            health_items = _model_items(user_msg)
+        except Exception as exc:  # noqa: BLE001 - a bad reply must not break chat
+            print("capture: model read failed: %s" % exc, flush=True)
             health_items = []
+        if not health_items:
+            try:
+                health_items = capture_core.items_for(user_msg)
+            except Exception:
+                health_items = []
     if health_items:
         stored = []
         for kind, body in health_items:
@@ -1872,11 +1885,17 @@ def chat():
     if lake_context and any(t in lower_msg for t in food_health_triggers) and any(t in lake_context.lower() for t in product_doc_triggers):
         lake_context = ""
 
-    # Web search fallback
-    if not lake_context and config.WEB_SEARCH_ENABLED:
+    # Web search fallback. A recommendation is a question about the world, not
+    # about his records, and a weak lake hit must not silence the search: on
+    # 19 December "a good nootropic stack for my age" was refused because a
+    # demographics chunk filled lake_context and the fallback only ran on an
+    # empty lake.
+    if (not lake_context or _wants_advice(lower_msg)) and config.WEB_SEARCH_ENABLED:
         web_results = web_search.search(user_msg, max_results=3, daily_limit=30)
         if web_results:
-            lake_context = "📡 Web results (nothing in your private lake):\n"
+            head = ("📡 Web results (general information, not from his records):\n"
+                    if lake_context else "📡 Web results (nothing in your private lake):\n")
+            lake_context = (lake_context + "\n\n" if lake_context else "") + head
             for r in web_results:
                 lake_context += f"- {r['title']}: {r['snippet']}\n"
 

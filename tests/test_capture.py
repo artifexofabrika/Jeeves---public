@@ -99,6 +99,12 @@ check("a bare pulse keeps its noun",
       capture.parse_items('{"items":[{"kind":"heart","text":"62 bpm","dose":""}]}',
                           "my heart rate was 62 bpm") == [("heart", "heart rate 62 bpm")])
 
+# 19 December: a request to search the internet was stored as a supplement.
+check("an explicit look-up is not something to record",
+      capture.is_lookup_request("Please search the internet for supplement stacks") is True)
+check("a supplement statement is not a look-up",
+      capture.is_lookup_request("I took 5 g of creatine this morning") is False)
+
 failed = results.count(False)
 print("\n%d passed, %d failed" % (len(results) - failed, failed))
 sys.exit(1 if failed else 0)

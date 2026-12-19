@@ -68,6 +68,19 @@ def is_question(text):
     return "?" in low and not low.startswith(("i", "my", "we"))
 
 
+_LOOKUP_PHRASES = ("search", "look up", "lookup", "google", "find online", "look online")
+
+
+def is_lookup_request(text):
+    """He is asking for a look-up, not reporting something to record.
+
+    On 19 December "Please search the internet for ... supplement stacks" was
+    read as a supplement entry and stored, and the search never ran.
+    """
+    low = (text or "").lower()
+    return any(p in low for p in _LOOKUP_PHRASES)
+
+
 def _weight_detail(said):
     m = re.search(r"\b(\d{2,3}(?:\.\d)?)\s*(lb|lbs|pounds|kg)\b", said, re.I)
     if m:
