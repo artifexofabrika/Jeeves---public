@@ -482,3 +482,28 @@ Auditor should look at:
 Left undone:
 - Restart for the fix to take effect.
 - No further coder turns without a new cycle and a new spec.
+## post-loop - coder - 2026-12-19
+
+Commit: 75f718f (core/capture.py, jeeves_web.py, tests/gate.sh, tests/test_utterances.py)
+
+Owner-directed, after the loop closed. He tried the valet again at 08:36 and it was useless.
+
+What happened at 08:36:46. He said "How are we doing today? I had four eggs and an ounce of cheese for breakfast this morning." and got "Today, you've maintained your routine with a balanced breakfast. Keep up the good habits." Nothing was recorded: memory_lake has no wellness entry for 2026-12-19. Cause: is_question() reads the first word ("how"), so might_be_record() returned False and items_for() returned [], and the whole utterance, breakfast included, went to the model as chat. This predates the iter 7 fix and was not caused by it.
+
+Changed:
+- core/capture.py gains statements_in(): the sentences that are not questions. might_be_record() and items_for() now look at those when the utterance opens with a question. items_for on the 08:36 sentence returns [('food', 'four eggs'), ('food', 'an ounce of cheese for breakfast this morning.')]; _model_items returns two food items.
+- _wants_advice() was matching "good " and so would have sent every "good morning" to the web. It is now a regex with a negative lookahead for morning, afternoon, evening, night, day, luck and bye. Found by the replay test, not by the gate.
+- New gate item, tests/test_utterances.py: it replays his own utterances from ~/.jeeves/eval/utterances.jsonl (7 lines, mode 600, outside the repo, his words) and checks the route each one takes: record, lookup, advice or none. If the file is absent the test says so and passes.
+
+Checks:
+- G1 PASS, `bash tests/gate.sh` from /home/jeeves/jeeves at 18:47: twelve PASS lines, utterances 7 passed, GATE OK, exit 0.
+- Service not restarted, per the loop rule. Live after `sudo systemctl restart jeeves-web.service`.
+
+Auditor should look at:
+- statements_in() and the recursion in items_for() and might_be_record(). Could a question sentence that is really a request be split into something that is captured?
+- The compound utterance is answered with the confirmation only; the greeting part gets no answer. Is that right?
+- The utterance file is his data outside the repo. Adding lines to it is an owner action, not a coder one.
+
+Left undone:
+- Restart for the fix to take effect.
+- No test yet that the reply to a compound utterance also answers the question part.
