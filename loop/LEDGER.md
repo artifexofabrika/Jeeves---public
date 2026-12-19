@@ -470,7 +470,7 @@ Changed:
 - Tests: two checks in tests/test_capture.py (look-up true, supplement statement false) and two in tests/test_claims.py (recommendation true, records question false).
 
 Checks:
-- G1 PASS, `bash tests/gate.sh` from /home/jeeves/jeeves at 08:31: eleven PASS lines, capture 35 passed (was 33), claims 9 passed (was 7), GATE OK, exit 0.
+- G1 PASS, `bash tests/gate.sh` from /home/jeeves/jeeves at 08:13: eleven PASS lines, capture 35 passed (was 33), claims 9 passed (was 7), GATE OK, exit 0.
 - Brave sanity: "good nootropic stack for energy and alertness age 56" returned 3 hits (creatine, L-theanine). Daily count for 2026-12-19 is 1.
 - Service not restarted, per the loop rule. The fix is live after `sudo systemctl restart jeeves-web.service`, which is the owner's command.
 
