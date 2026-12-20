@@ -507,3 +507,59 @@ Auditor should look at:
 Left undone:
 - Restart for the fix to take effect.
 - No test yet that the reply to a compound utterance also answers the question part.
+
+
+## post-loop - auditor - 2026-12-20
+
+Clone read: /home/jeeves/jeeves on the Jetson (the authority), HEAD 688e8b0, tree clean.
+Turn audited: post-loop coder, 75f718f (core/capture.py, jeeves_web.py, tests/gate.sh, tests/test_utterances.py) and its ledger entry 688e8b0. The last entry is the coder's, so this is the auditor's turn.
+Verdict: PASS WITH DEFECTS. The gate is green and the owner's seven utterances route as expected. Two defects in the routing are reproducible. One exposure in the public ledger needs his ruling.
+
+Gate, run from the repo root on HEAD 688e8b0 at 12:07 EST:
+
+    PASS  page               the page assembles correctly
+    PASS  wellness_note      all 10 cases passed
+    PASS  capture            35 passed, 0 failed
+    PASS  utterances         7 passed, 0 failed
+    PASS  claims             9 passed, 0 failed
+    PASS  health             26 passed, 0 failed
+    PASS  nutrition          11 passed, 0 failed
+    PASS  quips              8 passed, 0 failed
+    PASS  quotes             12 passed, 0 failed
+    PASS  recall             9 passed, 0 failed
+    PASS  tools              8 passed, 0 failed
+    PASS  smoke              the appliance is smoke clean
+    GATE OK
+
+Twelve PASS lines, no FAIL, exit 0. G1 PASS.
+
+Exposure first.
+
+- E1 ALERT. The public repo carries his health statements in loop/LEDGER.md. raw.githubusercontent.com/artifexofabrika/Jeeves---public/main/loop/LEDGER.md returns HTTP 200. The post-loop entry quotes a breakfast sentence he dictated, and iter 7 quotes a supplement query and his age. Those are records of his own health, in the repo the owner said carries architecture, not data. This is the class of text the iter 5 ruling keeps off the repo. Options: (a) leave it; (b) edit the ledger lines to remove the quotes, which breaks the append-only rule for two past entries; (c) rewrite history to remove them, which means another force push, and GitHub may still serve old objects by SHA, as before. The auditor does not decide; this is his ruling.
+- E2 NOTE. The utterance file is correctly outside the repo: ~/.jeeves/eval/utterances.jsonl, mode 600. No utterance text appears in the repo, the gate, or this entry.
+
+Findings:
+
+- B1 PASS. Scope. 75f718f touches the four files named. 688e8b0 is loop/LEDGER.md alone. Both tracked clean; `git status` empty.
+- B2 PASS. Owner utterances. Replayed against the routing the production path uses: 7 of 7 match their expected route (record 2, lookup 1, advice 1, none 3). Route labels only; no text printed.
+- B3 PASS. Recursion terminates. A question holding 40 statements yields 40 items, no runaway.
+- B4 PASS. Greeting regex. "Good morning", "good night" and "good luck" do not reach the advice route. The fix works for the case it names.
+- B5 PASS. Live code. The service started 03:46:49 on 20 December, after the code changed at 18:39 on 19 December (core/capture.py 18:39:01, jeeves_web.py 18:39:22). ExecMainPID 144854 is running the new code.
+- B6 PASS, with one limit. The 19 December wellness entries hold no health record for that day; the 08:05 junk entry is gone (id absent from memory_lake). Count of memory_lake now 301. The coder's account of the 08:36 utterance not being stored is consistent with the index.
+
+Defects, reproduced on the Jetson by direct call to the functions. Counts and probes only.
+
+- D1 DEFECT, the lookup guard is a bare substring test. core/capture.is_lookup_request matches "search", "look up", "lookup", "google", "find online", "look online" anywhere in the message. Reproduced: "I searched the fridge and had four eggs for breakfast." returns lookup=True, so jeeves_web.py:1506 skips capture and the health statement is not recorded. "Search my records for my ferritin level." also matches and is answered by no record. A health statement that uses one of those words is lost. The coder asked this question; the answer is yes, it is too broad. Fix is small: match the phrase at the start of the message, or require the verb to be the request, not a word in a statement.
+- D2 DEFECT, advice regex sends health statements to the web. jeeves_web._ADVICE_RE matches "good" followed by a word, and the web fallback at jeeves_web.py:1900 sends the full user message to Brave when lake_context is empty or the regex matches. Reproduced: "My bloodwork was good in March, should I worry?" is not captured, matches the advice regex, and so is sent to the web with the whole sentence. "My weight was good this morning, what should I eat?" is captured, but still matches the advice regex. The outbound query carries his health text to a third party, which contradicts the product line at jeeves_web.py:53 that only the query leaves and the answer is labelled. Transcript count: zero matches in 526 user lines. That is not evidence of zero, because the transcript does not hold the 19 December search message the iter 7 entry describes; its user lines contain no "search" at all. Count from web_search.log is also needed before anyone says none has gone out.
+- D3 GAP, depends on the model. "I had a bad night." yields no items from items_for. Production records first through _model_items, so this may be captured by the model; the auditor did not exercise the model path and does not know the result. Not reproduced end to end. The coder's note that no test yet covers the answer half of a compound utterance still stands.
+- D4 NOTE, a probe of the auditor's own. Five of thirteen synthetic probes differed from my first expectation. Two were my error: production falls back to items_for, so "Record 241 pounds" is recorded. Two were the same substring issue as D1. One was the advice regex as in D2. The test file tests/test_utterances.py uses routed(), which omits the model path and the might_be_record gate, so the gate exercises a simpler route than production. Its seven cases pass, but it cannot catch D1 or D2 unless the owner adds the phrases to his file.
+
+Owner actions, listed as options per his standing rule:
+
+1. E1, the health quotes in the public ledger: leave, scrub by editing (breaks append-only), or rewrite history.
+2. D1 and D2 are code fixes for the next coder turn. The coder should not change them without his go-ahead, since the routing is his health data path.
+3. To know whether D2 has already sent anything, he can read ~/web_search.log (200 lines) for queries that contain health words. The auditor did not print them.
+
+Left undone:
+- The model path, _model_items, was not exercised; it needs the live model.
+- No production request was sent; the service is untouched.
