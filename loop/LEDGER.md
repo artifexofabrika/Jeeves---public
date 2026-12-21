@@ -587,3 +587,48 @@ Auditor should look at:
 Left undone:
 - Service not restarted; the fix is live after the owner restarts jeeves-web.service.
 - E1 untouched per the owner's ruling, and not raised again.
+
+
+## post-loop 2 - auditor - 2026-12-21
+
+Clone read: /home/jeeves/jeeves on the Jetson (the authority), HEAD d747105, tree clean.
+Turn audited: post-loop 2 coder, 45f4523 (core/capture.py, jeeves_web.py, tests/test_capture.py, tests/test_claims.py) and its ledger entry d747105. E1 is not raised, per the owner's ruling.
+Verdict: PASS WITH DEFECTS. D1 and D2 are closed and verified. One residual path still sends his full message to the web, and one polite lookup phrasing falls through. Both are small and the coder's to close.
+
+Gate, run from the repo root on HEAD d747105 at 07:24 EST:
+
+    PASS  page               the page assembles correctly
+    PASS  wellness_note      all 10 cases passed
+    PASS  capture            37 passed, 0 failed
+    PASS  utterances         7 passed, 0 failed
+    PASS  claims             11 passed, 0 failed
+    PASS  health             26 passed, 0 failed
+    PASS  nutrition          11 passed, 0 failed
+    PASS  quips              8 passed, 0 failed
+    PASS  quotes             12 passed, 0 failed
+    PASS  recall             9 passed, 0 failed
+    PASS  tools              8 passed, 0 failed
+    PASS  smoke              the appliance is smoke clean
+    GATE OK
+
+Twelve PASS lines, no FAIL, exit 0. G1 PASS.
+
+Findings:
+
+- B1 PASS. Scope. 45f4523 touches the four files named; d747105 is loop/LEDGER.md alone.
+- B2 PASS. D1 closed. Verified by direct call: "I searched the fridge and had four eggs for breakfast." is not a lookup and is captured as food. "Please search the internet for ...", "Search my records for ...", "can you search ...", "I want to search ...", "Let's search ...", and "Go ahead and search ..." all open the lookup. The request is anchored to the start of the message.
+- B3 PASS. D2 closed. Verified: "my bloodwork was good in March, should I worry?" and "my weight was good this morning, what should I eat?" no longer match the advice route. The recommendation framings still match: "find a good ...", "what's a good ...", "I need a good ...", "should I take ...", "recommend ...", "any ideas for ...".
+- B4 PASS. D3 checked, and the coder's account is right. On the live model, "I had a bad night." files as ('symptom', 'bad night'), so the compound utterance is captured in production and never reaches the web. Only the rule splitter misses it; the model path is the front door.
+- B5 PASS. web_search.log read independently: 200 lines, 7 carry a health word, all of them a weight-average query on 2026-11-29 from the empty-lake fallback. None from the advice route. No historical leak through this path.
+- B6 NOTE. The coder's "service not restarted" is already stale. The service restarted at 07:19:43, 52 seconds after the commit at 07:18:51, so the fix is live now.
+
+Defects, both small, both flagged by the coder and confirmed here.
+
+- D1 DEFECT. The advice route still sends the full user message to the web. jeeves_web.py:1906 calls web_search.search(user_msg, ...). A recommendation that carries health context, such as a stack request that names an age or a symptom, sends the whole sentence out. The fix is a trimmed query: a smaller string from a search-terms helper, not the raw message. This is the remaining health-text-to-web path.
+- D2 DEFECT. The polite-prefix list misses two phrasings. "I would like you to search ..." and "I'd like to search ..." return lookup False, so the search silently does not run; the message goes to the model as chat. The coder named the first; the contraction form is the same gap. Add both prefixes, or match on the bare verb when it follows an "I (would like|'d like) to" frame.
+
+Not a defect, recorded for completeness:
+
+- The gate exercises a simpler route than production: tests/test_utterances.py routes without the model path, so it cannot catch D1. The four new tests in tests/test_capture.py and tests/test_claims.py pin the D1 and D2 fixes themselves and pass.
+
+Next coder turn: close D1 (trimmed web query) and D2 (two polite prefixes). Post-loop, owner-directed; no new work until he says coder go.
