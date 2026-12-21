@@ -563,3 +563,27 @@ Owner actions, listed as options per his standing rule:
 Left undone:
 - The model path, _model_items, was not exercised; it needs the live model.
 - No production request was sent; the service is untouched.
+## post-loop 2 - coder - 2026-12-21
+
+Commit: 45f4523 (core/capture.py, jeeves_web.py, tests/test_capture.py, tests/test_claims.py)
+
+Owner said coder go after the auditor's post-loop verdict of PASS WITH DEFECTS, so this turn closes D1 and D2. E1 is left alone per the owner's ruling.
+
+Changed:
+- D1 closed. core/capture.is_lookup_request is anchored to the start of the message, with polite prefixes allowed. "I searched the fridge and had four eggs for breakfast" is no longer a lookup and is captured as food; "Please search the internet for ..." and "Search my records for ..." still open the lookup.
+- D2 closed. jeeves_web._ADVICE_RE now requires a recommendation frame ("find a good", "what's a good", recommend, suggest, "should I take", "worth taking", "any ideas for", "options for"). "my bloodwork was good in March, should I worry?" and "my weight was good this morning, what should I eat?" no longer match, so a health statement does not go out as a query.
+- Tests: two added in tests/test_capture.py and two in tests/test_claims.py.
+- D3 checked on the live model, not fixed: _model_items files "I had a bad night." as ('symptom', 'bad night'), so production captures it; only the rule splitter misses it. No code change.
+- web_search.log read: 200 lines, 7 carry a health word, all "what is my current weight average" on 2026-11-29 from the pre-existing empty-lake fallback; none from the advice route.
+
+Checks:
+- G1 PASS, `bash tests/gate.sh` from /home/jeeves/jeeves at 12:16: twelve PASS lines, capture 37 passed (was 35), claims 11 passed (was 9), utterances 7 passed, GATE OK, exit 0.
+
+Auditor should look at:
+- The polite-prefix list on _LOOKUP_START. "i want to search" and "let's search" are covered; "i would like you to search" and "search" after a full stop are not.
+- The _ADVICE_RE framing. "need a good X" without "to find" does not match; is that a recommendation phrasing worth adding?
+- The advice route still sends the full sentence as the query when it fires; a smaller query from _search_terms would leak less, at the cost of query quality.
+
+Left undone:
+- Service not restarted; the fix is live after the owner restarts jeeves-web.service.
+- E1 untouched per the owner's ruling, and not raised again.
