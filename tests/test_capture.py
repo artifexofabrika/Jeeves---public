@@ -104,6 +104,11 @@ check("an explicit look-up is not something to record",
       capture.is_lookup_request("Please search the internet for supplement stacks") is True)
 check("a supplement statement is not a look-up",
       capture.is_lookup_request("I took 5 g of creatine this morning") is False)
+check("a statement that carries the word search is still a record",
+      capture.is_lookup_request("I searched the fridge and had four eggs for breakfast") is False
+      and bool(capture.items_for("I searched the fridge and had four eggs for breakfast")))
+check("a records query that opens with search is a lookup",
+      capture.is_lookup_request("Search my records for the March reading") is True)
 
 failed = results.count(False)
 print("\n%d passed, %d failed" % (len(results) - failed, failed))

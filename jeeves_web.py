@@ -762,17 +762,22 @@ LIVE_FACT_WORDS = ("price", "cost", "exchange rate", "how much is", "how much ar
                    "spot price")
 
 _ADVICE_RE = re.compile(
-    r"\bgood\s+(?!(?:morning|afternoon|evening|night|day|luck|bye)\b)\w"
-    r"|\bbest\s+\w"
-    r"|\brecommend|\bsuggest|\bshould i take\b|\bworth taking\b"
-    r"|\bwhat should i\b|\bany ideas\b|\boptions for\b", re.I)
+    r"\b(?:find|finding|want|wanting|need|needing|looking\s+for|get|getting|take|taking|"
+    r"start|starting|add|adding|try|trying)\s+"
+    r"(?:a\s+|an\s+|the\s+|some\s+)?(?:good|best|decent|solid|reliable)\b"
+    r"|\bwhat(?:'s|\s+is)\s+(?:a|an|the)\s+(?:good|best)\b"
+    r"|\brecommend|\bsuggest|\bshould\s+i\s+(?:take|try|add|use|start)\b"
+    r"|\bworth\s+(?:taking|trying|adding|it)\b"
+    r"|\bany\s+ideas\s+(?:for|on)\b|\boptions\s+for\b", re.I)
 
 
 def _wants_advice(low):
     """A recommendation is a question about the world, not about his records.
 
-    "good morning" is a greeting, not a recommendation: the plain word "good"
-    sent it to the web.
+    The request has to be framed as one: "I need to find a good nootropic
+    stack" is advice, "my bloodwork was good in March, should I worry?" is a
+    statement about his body and must not leave the house. Matching the bare
+    word "good" sent both to the web.
     """
     return bool(_ADVICE_RE.search(low or ""))
 

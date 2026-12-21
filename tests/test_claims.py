@@ -47,6 +47,10 @@ check("a recommendation question is not a records question",
       _wants_advice("i need to find a good nootropic stack for my age of 56 years") is True)
 check("a records question is not a recommendation",
       _wants_advice("what is my weight today") is False)
+check("a health statement is not a recommendation",
+      _wants_advice("my bloodwork was good in march, should i worry?") is False)
+check("a greeting is not a recommendation",
+      _wants_advice("good morning, how are we doing today?") is False)
 
 failed = results.count(False)
 print("\n%d passed, %d failed" % (len(results) - failed, failed))

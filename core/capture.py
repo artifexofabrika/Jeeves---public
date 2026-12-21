@@ -68,17 +68,22 @@ def is_question(text):
     return "?" in low and not low.startswith(("i", "my", "we"))
 
 
-_LOOKUP_PHRASES = ("search", "look up", "lookup", "google", "find online", "look online")
+_LOOKUP_START = re.compile(
+    r"^\s*(?:please\s+|can\s+you\s+|could\s+you\s+|would\s+you\s+|will\s+you\s+|"
+    r"i\s+(?:want|need)\s+to\s+|let'?s\s+|go\s+ahead\s+and\s+)?"
+    r"(?:search|look\s?up|lookup|google|find\s+online|look\s+online)\b", re.I)
 
 
 def is_lookup_request(text):
     """He is asking for a look-up, not reporting something to record.
 
     On 19 December "Please search the internet for ... supplement stacks" was
-    read as a supplement entry and stored, and the search never ran.
+    read as a supplement entry and stored, and the search never ran. The
+    request has to open the message: "I searched the fridge and had four eggs
+    for breakfast" is a statement that carries the word, not a request, and
+    was being thrown away with it.
     """
-    low = (text or "").lower()
-    return any(p in low for p in _LOOKUP_PHRASES)
+    return bool(_LOOKUP_START.match((text or "").strip()))
 
 
 def statements_in(text):
