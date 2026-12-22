@@ -1,63 +1,53 @@
-"""Requests to tune go somewhere real.
+"""The notes store.
 
-"please queue for an Amanuensis recall of this conversation for future tuning"
-answered "Understood, the conversation will be queued", and nothing was queued.
-A false agreement is worse than a refusal: he believed it. This writes the line
-to tuning-notes.jsonl and says where it went.
+The old valet answered "noted" and wrote nothing. This is the fix: a note is a
+line in a dated file, and recall reads it back. Nothing is claimed to be stored
+unless the write actually returns.
+
+Data lives at ~/.jeeves/notes.jsonl (his words, off the repo). The path is a
+parameter so tests can point at a scratch file.
 """
-import datetime
 import json
+import os
 import re
+import time
 
-_PATTERNS = (
-    r"\b(queue|flag|note|save|log|mark)\b.{0,60}\b(tuning|tune|retun\w*|recall)\b",
-    r"\bfor (later |future )?tuning\b",
-)
+DEFAULT_PATH = os.path.join(os.path.expanduser("~"), ".jeeves", "notes.jsonl")
 
 
-def is_note_request(text):
-    low = (text or "").lower()
-    return any(re.search(p, low) for p in _PATTERNS)
+def note(text, tag="", path=DEFAULT_PATH):
+    """Append one note and return it. Raises on failure, so a caller cannot
+    claim "noted" without a successful write."""
+    entry = {
+        "t": time.strftime("%Y-%m-%d %H:%M:%S"),
+        "text": (text or "").strip(),
+        "tag": (tag or "").strip(),
+    }
+    d = os.path.dirname(path)
+    if d:
+        os.makedirs(d, exist_ok=True)
+    with open(path, "a", encoding="utf-8") as fh:
+        fh.write(json.dumps(entry, ensure_ascii=False) + "\n")
+    return entry
 
 
-def previous_exchange(transcript_path):
-    """The last thing he said and the reply, from the transcript."""
-    import os
-    try:
-        with open(transcript_path) as f:
-            lines = f.readlines()[-20:]
-    except OSError:
-        return {}
-    him, it = "", ""
-    for raw in reversed(lines):
-        try:
-            row = json.loads(raw)
-        except ValueError:
-            continue
-        if row.get("r") == "jeeves" and not it:
-            it = (row.get("x") or "")[:400]
-        elif row.get("r") == "user":
-            if it:
-                him = (row.get("x") or "")[:400]
-                break
-    return {"him": him, "it": it} if (him or it) else {}
-
-
-def record(path, said, reply="", transcript_path=None):
-    """Append one line. Returns how many notes are now in the file."""
-    line = {"t": datetime.datetime.now().isoformat(timespec="seconds"),
-            "said": " ".join((said or "").split())[:500],
-            "replied": " ".join((reply or "").split())[:500]}
-    if transcript_path:
-        exchange = previous_exchange(transcript_path)
-        if exchange:
-            line["previous"] = exchange
-    count = 0
-    try:
-        with open(path) as f:
-            count = sum(1 for ln in f if ln.strip())
-    except OSError:
-        count = 0
-    with open(path, "a") as f:
-        f.write(json.dumps(line) + "\n")
-    return count + 1
+def recall(query, path=DEFAULT_PATH, limit=5):
+    """Newest-first notes whose text or tag contains a word of the query."""
+    if not os.path.exists(path):
+        return []
+    terms = [w.lower() for w in re.findall(r"[A-Za-z0-9']+", query or "") if len(w) > 2]
+    out = []
+    with open(path, encoding="utf-8") as fh:
+        for line in fh:
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                e = json.loads(line)
+            except Exception:
+                continue
+            hay = (e.get("text", "") + " " + e.get("tag", "")).lower()
+            if terms and not any(t in hay for t in terms):
+                continue
+            out.append(e)
+    return out[-limit:]
