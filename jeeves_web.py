@@ -1434,6 +1434,14 @@ def chat():
         return jsonify({'reply': _calorie_answer()})
 
     # ---- The clock is answered by the clock, not the model ----------------
+    # ---- Names come from the settings file, not the model -----------------
+    # C1. "What is your name" reached the model before, and a 3B will invent.
+    # The settings file is the one source of truth, read on every call.
+    if re.search(r"\bwhat(?:'s| is) your name\b|\bwho are you\b"
+                 r"|\bwhat(?:'s| is) my name\b|\bwho am i\b"
+                 r"|\bwhat did you say your name was\b", lower_msg):
+        return jsonify({'reply': valet._names_answer()})
+
     # C2. "What time is it" died with standing_rules, and a 3B asked for the
     # time guesses. The board knows; the model is not consulted.
     if re.search(r"\b(?:what(?:'s| is) the (?:date|time)|what time is it|time is it"

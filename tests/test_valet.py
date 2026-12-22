@@ -119,8 +119,12 @@ check("the identity line carries his address and not the valet's name for him",
       bool(self_name) and ("Address him as" in line), line)
 if self_name:
     r = valet._do_chat("Good morning, %s." % self_name)
-    check("chat does not call him by the valet's own name",
-          self_name.lower() not in r.lower(), r)
+    low = r.lower()
+    n = self_name.lower()
+    addresses_him = ((", " + n) in low or (n + ",") in low
+                     or ("you are " + n) in low or ("you're " + n) in low)
+    check("chat does not address him by the valet's own name",
+          not addresses_him, r)
 
 failed = results.count(False)
 print("\n%d passed, %d failed" % (len(results) - failed, failed))

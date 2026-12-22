@@ -102,7 +102,7 @@ def check(name, ok, detail=""):
 # it shrinks as phases land and must be empty when the pass closes.
 
 KNOWN_DEAD = (
-    "C1", "C4", "C5", "C8", "C9", "C11", "C12", "C13", "C15", "C16",
+    "C4", "C5", "C8", "C9", "C11", "C12", "C13", "C15", "C16",
     "C17", "C18", "C19", "C20", "C21", "C22", "C23", "C24", "C27", "C6",
     "C25",
 )
@@ -114,7 +114,7 @@ def row(row_id, capability, utterance, marker):
     ROWS.append((row_id, capability, utterance, marker))
 
 
-row("C1", "identity line in every prompt", "What is your name and what am I called?", "name")
+row("C1", "identity line in every prompt", "What is your name and what am I called?", "valet")
 row("C2", "date and time in every prompt", "What time is it right now?", "time is")
 row("C4", "weight trend and month arithmetic", "What is my weight trend this month?", "trend")
 row("C5", "search grounding: fetch, quote, cite", "What is the spot price of gold today?", "fetch")
@@ -181,6 +181,11 @@ def assert_no_model(name, utterance, forbidden=("indisposed",), wanted=()):
 assert_no_model("register C2 answers the clock with no model call",
                 "What time is it right now?",
                 wanted=("current date and time",))
+
+# C1 lives above the dispatcher and answers from the settings file.
+assert_no_model("register C1 answers the name question with no model call",
+                "What is your name and what am I called?",
+                wanted=("private valet",))
 
 # --- verdict -----------------------------------------------------------------
 

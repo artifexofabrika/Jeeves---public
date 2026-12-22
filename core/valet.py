@@ -307,7 +307,7 @@ def _do_recall(text, topic=""):
         return ("Nothing in your records on that yet, sir. Tell me to remember "
                 "it, and I will bring it back when you ask.")
     prompt = (
-        now_line() + " " +
+        now_line() + " " + _identity_line() + " " +
         "Using ONLY the records, notes and documents below, answer the question. "
         "Quote any figure, date, dose or unit exactly and do not round it. Do "
         "not add any fact the records do not contain; if they do not hold the "
@@ -352,7 +352,7 @@ def _do_search(query, searcher=None):
         return "I could not reach the web, sir."
     lines = "\n".join("- %s: %s" % (r.get("title", ""), r.get("snippet", "")) for r in results)
     prompt = (
-        now_line() + " " +
+        now_line() + " " + _identity_line() + " " +
         "These are web results, general information from outside, not from his "
         "records. Answer the query from them in one or two sentences. Quote any "
         "figure exactly.\n\n" + lines + "\n\nQuery: " + query
@@ -391,6 +391,28 @@ def _do_note(text, notes_path=None):
         return "Noted: %s." % entry["text"]
     except Exception:
         return "I could not write that note, sir."
+
+
+def _names_from_settings():
+    """Self name, his name and his address, from the settings file.
+
+    For the answers that must not be composed by the model: the name question
+    and the fragment apology. The settings file is the one source of truth.
+    """
+    ident = _identity()
+    return ((ident.get("self_name") or "").strip(),
+            (ident.get("user_name") or "").strip(),
+            (ident.get("user_address") or "").strip() or "sir")
+
+
+def _names_answer():
+    """Who are you and who am I, read from settings, no model call."""
+    self_name, user_name, addr = _names_from_settings()
+    who = self_name if self_name else "the valet"
+    him = (", %s" % user_name) if user_name else ""
+    return ("I am %s, your private valet. You are %s%s." % (who, addr, him)
+            if user_name
+            else "I am %s, your private valet. I address you as %s." % (who, addr))
 
 
 def _do_check(schedule_path=None, entries=None):
