@@ -10,6 +10,7 @@ from core import notes as notes_core
 from core import quotes as quotes_core
 from core import quips as quips_core
 from core import tools as tools_core
+from core import valet
 
 app = Flask(__name__)
 
@@ -1430,6 +1431,17 @@ def chat():
     # ---- Answers that are arithmetic, not judgement ---------------------
     if any(q in lower_msg for q in CALORIE_QUESTIONS):
         return jsonify({'reply': _calorie_answer()})
+
+    # ---- The dispatcher is the front door -------------------------------
+    # One grammar-constrained call decides the action and the valet executes
+    # it. Everything below this line, the keyword router and the quote and
+    # quip modules and the weather path, is retired.
+    try:
+        reply = valet.handle_utterance(user_msg)
+        return jsonify({'reply': reply})
+    except Exception as exc:  # noqa: BLE001
+        print("valet: dispatcher failed: %s" % exc, flush=True)
+        return jsonify({'reply': "I am momentarily indisposed, sir."})
 
     # ---- Let loaded modules claim the message first --------------------
     # ---- A request to tune goes into a file that exists -----------------
