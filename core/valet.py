@@ -31,7 +31,7 @@ SELF_FACTS = (
     "Facts about yourself. Answer questions about what you are from this block "
     "and nothing else. If the answer is not here, say so plainly instead of "
     "inventing one.\n"
-    "- You are the owner's private valet. He calls you Crichton.\n"
+    "- You are the owner's private valet.\n"
     "- You run on his own Jetson Orin Nano Super 8GB, in his home, not in a cloud.\n"
     "- Your language model is qwen2.5-3b-instruct, quantized Q4_K_M, served locally by llama.cpp.\n"
     "- You do not use DeepSeek, Claude, GPT, or any hosted or cloud model.\n"
@@ -87,6 +87,41 @@ def _persona():
             return fh.read().strip() or "You are a helpful AI assistant."
     except OSError:
         return "You are a helpful AI assistant."
+
+
+def _identity():
+    """His own names, from the settings file he edits on the settings page.
+
+    Nothing here is hard-coded: ~/.jeeves/settings.json holds self_name (what
+    the valet is called), user_name (his name) and user_address (how he wants
+    to be addressed). Falls back to reading the file directly when the settings
+    module cannot be imported.
+    """
+    try:
+        from modules.settings.module import identity
+        return identity() or {}
+    except Exception:
+        pass
+    try:
+        path = os.path.join(os.path.expanduser("~"), ".jeeves", "settings.json")
+        with open(path, encoding="utf-8") as fh:
+            return json.load(fh) or {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _identity_line():
+    """Who it is and who he is, read from the settings file on every call."""
+    ident = _identity()
+    self_name = (ident.get("self_name") or "").strip() or "the valet"
+    user_name = (ident.get("user_name") or "").strip()
+    addr = (ident.get("user_address") or "").strip() or "sir"
+    who = ("valet to %s" % user_name) if user_name else "his private valet"
+    return (
+        "You are %s, %s. Address him as %s. %s is your name and never his: "
+        "do not call him %s, and do not invent any other name for him."
+        % (self_name, who, addr, self_name, self_name)
+    )
 
 
 def _ask(messages, max_tokens=140, temperature=0.7):
@@ -319,6 +354,7 @@ def _do_ask_self(text):
     return _ask([
         {"role": "system", "content": _persona()},
         {"role": "system", "content": SELF_FACTS},
+        {"role": "system", "content": _identity_line()},
         {"role": "user", "content": text},
     ], max_tokens=120, temperature=0.2)
 
@@ -327,6 +363,7 @@ def _do_chat(text):
     return _ask([
         {"role": "system", "content": _persona()},
         {"role": "system", "content": VALET_GUARD},
+        {"role": "system", "content": _identity_line()},
         {"role": "user", "content": text},
     ], max_tokens=140, temperature=0.7)
 

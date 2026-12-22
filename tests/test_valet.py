@@ -110,6 +110,18 @@ check("an empty search query does not reach the web",
 ans = valet._answer_health({"weight"}, [("weight", "2026-12-21 11:19: weight 237.4 pounds")], "what is my weight")
 check("the weight answer spells out pounds", "pounds" in ans and "lb" not in ans, ans)
 
+# --- the names come from the settings file, not from the prompt -------------
+ident = valet._identity()
+self_name = (ident.get("self_name") or "").strip()
+check("identity is read from the settings file", bool(self_name), ident)
+line = valet._identity_line()
+check("the identity line carries his address and not the valet's name for him",
+      bool(self_name) and ("Address him as" in line), line)
+if self_name:
+    r = valet._do_chat("Good morning, %s." % self_name)
+    check("chat does not call him by the valet's own name",
+          self_name.lower() not in r.lower(), r)
+
 failed = results.count(False)
 print("\n%d passed, %d failed" % (len(results) - failed, failed))
 sys.exit(1 if failed else 0)
