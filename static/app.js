@@ -104,7 +104,7 @@ player.preload = "auto";
 // whole of the conversational loop. It is also why the recorder is stopped
 // before the request is sent — he must not be recorded answering himself.
 player.addEventListener("ended", function () {
-  if (listening && CONTINUOUS) { setTimeout(listenOnce, 250); }
+  if (listening && CONTINUOUS) { setTimeout(listenOnce, RESUME_MS); }
 });
 var audioPrimed = false;
 var voiceWarned = false;
@@ -121,7 +121,7 @@ function primeAudio() {
 
 function sayFallback(text) {
   browserSay(text);
-  if (listening && CONTINUOUS) { setTimeout(listenOnce, 900); }
+  if (listening && CONTINUOUS) { setTimeout(listenOnce, RESUME_MS); }
   if (!voiceWarned) {
     voiceWarned = true;
     add("err", "This browser blocked the spoken reply. Tap Send or the microphone " +
@@ -161,10 +161,12 @@ var pressed = false;
 var chunks = [];
 var watcher = null;
 var AUTOSEND = true;      // one tap: you speak, you pause, it stops and sends
-var SILENCE_MS = 1400;    // a pause this long ends the recording. 2500 was a deliberate
-                          // wait for a slow speaker, and it read as the machine thinking
-                          // for two and a half seconds before it had even heard him.
-                          // 1100 cut him off mid-thought; 1400 is the compromise.
+var SILENCE_MS = 3000;    // a pause this long ends the recording. The owner asked for
+                          // three seconds on 2026-12-22. That reverses the 1400 compromise:
+                          // 2500 had read as the machine thinking before it had heard him,
+                          // and 1100 cut him off mid-thought.
+var RESUME_MS = 3000;     // after the spoken reply ends, this long before the microphone
+                          // reopens. He asked for three seconds here as well.
 var SPEECH_RMS = 0.006;   // above this is voice, below is room; lowered after silence was misread
 var peakRms = 0;          // loudest moment of this recording, for the diagnostic
 var speechMs = 0;         // how much of it was above the threshold
@@ -226,11 +228,12 @@ var emptyStreak = 0;
 // recognised" three times straight after a perfectly good question.
 var busy = false;
 var userStopped = false;
-// No automatic re-listening for now. It fired a recording moments after a reply,
-// and that is where the phantom "nothing recognised" came from. One tap opens
-// the microphone, one tap closes it. Turn this back on only once the tap path
-// has been proved on the phone.
-var CONTINUOUS = false;
+// Always on, as the owner asked on 2026-12-22: one tap opens the microphone and
+// it then cycles by itself, listen, send, speak, wait, listen again, and one
+// more tap closes it for good. It was switched off while the tap path was being
+// proved; the phantom "nothing recognised" it used to produce is now capped by
+// emptyStreak. If that phantom returns, this is the line to turn back off.
+var CONTINUOUS = true;
 // What the microphone actually did, sent with the audio so the board can report
 // it. Reading this from the outside has cost two evenings.
 var traceLog = [];
@@ -455,7 +458,7 @@ function sendText(raw, isVoice) {
       // when he taps it, which is the only time he wants the keyboard.
       log.scrollTop = log.scrollHeight;
       // Speaking off: nothing will fire "ended", so reopen the microphone here.
-      if (listening && !speakOn && CONTINUOUS) { setTimeout(listenOnce, 700); }
+      if (listening && !speakOn && CONTINUOUS) { setTimeout(listenOnce, RESUME_MS); }
       // One turn, one press. Leaving listening true made the next tap a "stop"
       // instead of a "start", which read as the microphone dying instantly.
       if (!CONTINUOUS) { listening = false; mic.className = ""; }
