@@ -88,6 +88,24 @@ r = valet.handle_utterance("What did I eat today?", store=fake_store3)
 check("a body question with nothing to record is answered, not filed",
       not stored3 and bool(r) and not r.startswith("Logged"), (r, stored3))
 
+# --- D1/D2: the search query is scrubbed, and an empty query never leaves ---
+scrubbed = valet._scrub_query(
+    "good nootropic stack for age 56 energy and alertness in my age of 56 years")
+check("a search query drops age phrases and possessives",
+      "age" not in scrubbed and "56" not in scrubbed and "my" not in scrubbed, scrubbed)
+
+calls2 = []
+
+
+def fake_searcher2(query):
+    calls2.append(query)
+    return [{"title": "x", "snippet": "y"}]
+
+
+r = valet._do_search("", searcher=fake_searcher2)
+check("an empty search query does not reach the web",
+      not calls2 and "no search terms" in r.lower(), (r, calls2))
+
 failed = results.count(False)
 print("\n%d passed, %d failed" % (len(results) - failed, failed))
 sys.exit(1 if failed else 0)

@@ -268,7 +268,27 @@ def _do_recall(text, topic=""):
     ], max_tokens=140, temperature=0.3)
 
 
+def _scrub_query(query):
+    """Drop identifying context from a search query before it leaves the board.
+
+    The model trims the query, but trimming is advisory: this removes age
+    phrases and first-person possessives deterministically, so a dictated
+    request that names an age or says "my" does not send that context out.
+    """
+    q = (query or "").strip()
+    q = re.sub(
+        r"\b(?:at|in|for|of)\s+(?:(?:the|my|our|your|his|her|their)\s+)?age\s+(?:of\s+)?\d{1,3}\s*(?:years?\s+old|years?|y\.?o\.?)?",
+        " ", q, flags=re.I)
+    q = re.sub(r"\b(?:my|our|your|his|her|their)\s+age\b", " ", q, flags=re.I)
+    q = re.sub(r"\b\d{1,3}\s*(?:years?\s+old|y\.?o\.?)\b", " ", q, flags=re.I)
+    q = re.sub(r"\b(?:my|our|mine|ours)\b", " ", q, flags=re.I)
+    return re.sub(r"\s{2,}", " ", q).strip(" ,.;")
+
+
 def _do_search(query, searcher=None):
+    query = _scrub_query(query)
+    if not query:
+        return "I have no search terms to send, sir."
     if searcher is None:
         def searcher(q):
             return web_search.search(q, max_results=3, daily_limit=30)
@@ -327,7 +347,7 @@ def handle_utterance(text, store=None, searcher=None, notes_path=None):
     if action == "note":
         return _do_note(d.get("text") or text, notes_path=notes_path)
     if action == "search":
-        return _do_search(d.get("query") or text, searcher=searcher)
+        return _do_search(d.get("query") or "", searcher=searcher)
     if action == "ask_self":
         return _do_ask_self(text)
     return _do_chat(text)

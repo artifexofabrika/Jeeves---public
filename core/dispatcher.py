@@ -146,8 +146,6 @@ def dispatch(text, llm_url=LLM_URL, timeout=90):
     if action == "record" and not kind:
         kind = "other"
     topic = d.get("topic", "") or ""
-    text = d.get("text", "") or ""
+    note_text = d.get("text", "") or ""
     query = d.get("query", "") or ""
-    if action == "search" and not query:
-        query = (text or "").strip()
-    return {"action": action, "kind": kind, "topic": topic, "text": text, "query": query}
+    return {"action": action, "kind": kind, "topic": topic, "text": note_text, "query": query}

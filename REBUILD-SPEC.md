@@ -20,7 +20,7 @@ Two capabilities the router cannot give, and one data problem:
 
 ## Future state
 
-1. Dispatcher, not a router. Every utterance goes through one model call, constrained by a JSON grammar, returning a fixed menu: record (kind), recall (topic), note (text), search (query), ask_self, ask_records, chat. Python validates the fields against the utterance and executes. No keyword branch decides the action.
+1. Dispatcher, not a router. Every utterance goes through one model call, constrained by a JSON grammar, returning a fixed menu: record (kind), recall (topic), note (text), search (query), ask_self, chat. Python validates the fields against the utterance and executes. No keyword branch decides the action.
 2. A notes store. note(text, tag) appends to a dated file; recall(topic) returns matches. The valet says "noted" only after the write returns.
 3. Self-knowledge as data. A facts block read into every prompt: model, context, response budget, capabilities, boundaries. The model never answers from its weights.
 4. One source of truth. The wellness log is authoritative; the ingested health document is a one-time import, not a live source.
