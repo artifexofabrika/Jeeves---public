@@ -31,6 +31,7 @@ Examples:
 "recall" - the owner asks about his own records, logs, or health data. Also set "topic" to what he is asking about.
 Examples:
 - "what is my weight" -> action "recall", topic "weight"
+- "what is the latest recorded weight" -> action "recall", topic "weight"
 - "what did I take this morning" -> action "recall", topic "supplements this morning"
 - "how long did I sleep last night" -> action "recall", topic "sleep"
 - "what is my heart rate" -> action "recall", topic "heart rate"
@@ -80,6 +81,7 @@ Rules that override the examples:
 5. A greeting or question followed by a statement about his body is still record. "How are you doing? I had four eggs for breakfast" is record, kind "food".
 6. A question asking about his body is recall, a statement giving the fact is record. "what is my weight", "what was my heart rate", "how long did I sleep", "what did I eat", and "what did I take" are recall; "my weight was 237", "my heart rate was 62", "I slept 7 hours", "I ate two eggs", and "I took creatine" are record.
 7. "check" is only for whether the whole daily list is done or what remains on it. A question about one named substance, or about what he took earlier, is recall.
+8. The word "recorded" inside a question does not make it record. "what is the last recorded weight" and "what was the last recorded heart rate" ask about his records and are recall.
 
 Fill every field, but leave a field as an empty string when it does not apply. For "record" always set "kind". For "recall" always set "topic". For "note" always set "text". For "search" always set "query".
 """
