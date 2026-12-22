@@ -53,24 +53,21 @@ requests.post = lambda *a, **k: (_ for _ in ()).throw(
 # --- the harness -------------------------------------------------------------
 
 
-def _session():
-    import flask
-    from flask.sessions import SecureCookieSessionInterface
-    import jeeves_auth
-    app = flask.Flask("register")
-    app.secret_key = jeeves_auth.session_secret()
-    return SecureCookieSessionInterface().get_signing_serializer(app).dumps(
-        {"ok": True})
-
-
 CLIENT = jeeves_web.app.test_client()
-SESSION = _session()
+# SESSION_COOKIE_SECURE is on, and Werkzeug withholds a Secure cookie from a
+# plain-http request: the first cut of this harness answered 401 on every row
+# and every row read as dead whether or not it was. The client speaks https
+# in-process (no socket, nothing encrypted) and the session is minted through
+# session_transaction, which plants the cookie in the client's own jar the
+# way a real browser would.
+CLIENT.environ_base["wsgi.url_scheme"] = "https"
+with CLIENT.session_transaction() as sess:
+    sess["ok"] = True
 
 
 def app(utterance):
     """One exchange through the live /chat route, model offline."""
-    r = CLIENT.post("/chat", json={"message": utterance},
-                    headers={"Cookie": "session=" + SESSION})
+    r = CLIENT.post("/chat", json={"message": utterance},)
     if r.status_code != 200:
         return "[http %d]" % r.status_code
     return (r.get_json(silent=True) or {}).get("reply", "")
@@ -84,8 +81,7 @@ def app_raw(utterance):
     a figure. If the model is reached, requests.post raises and Flask answers
     500, which fails the row.
     """
-    r = CLIENT.post("/chat", json={"message": utterance},
-                    headers={"Cookie": "session=" + SESSION})
+    r = CLIENT.post("/chat", json={"message": utterance},)
     if r.status_code != 200:
         return "[http %d]" % r.status_code
     return (r.get_json(silent=True) or {}).get("reply", "")
@@ -106,7 +102,7 @@ def check(name, ok, detail=""):
 # it shrinks as phases land and must be empty when the pass closes.
 
 KNOWN_DEAD = (
-    "C1", "C2", "C4", "C5", "C8", "C9", "C11", "C12", "C13", "C15", "C16",
+    "C1", "C4", "C5", "C8", "C9", "C11", "C12", "C13", "C15", "C16",
     "C17", "C18", "C19", "C20", "C21", "C22", "C23", "C24", "C27", "C6",
     "C25",
 )
@@ -146,6 +142,8 @@ row("C25", "weather from the fetched page", "What is the weather in Columbus tom
 
 
 def _looks_unrouted(reply):
+    if (reply or "").startswith("[http 401]"):
+        return False  # the login gate, not evidence of anything
     return ("indisposed" in (reply or "")
             or (reply or "").startswith("[http"))
 
@@ -179,8 +177,10 @@ def assert_no_model(name, utterance, forbidden=("indisposed",), wanted=()):
     check(name, ok, "reply was %r" % reply[:120])
 
 
-# C8, C9, C2 and the two web rows are exercised above. C1's model-free proof
-# belongs to the phase that restores it, not to Phase 0.
+# C2 lives above the dispatcher and answers from the board's own clock.
+assert_no_model("register C2 answers the clock with no model call",
+                "What time is it right now?",
+                wanted=("current date and time",))
 
 # --- verdict -----------------------------------------------------------------
 

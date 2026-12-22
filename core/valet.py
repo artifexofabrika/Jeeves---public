@@ -25,6 +25,18 @@ import web_search
 
 LLM_URL = config.LLM_URL
 
+def now_line():
+    """The board's own clock, in his terms.
+
+    The date and time used to travel with standing_rules into every prompt;
+    the swap dropped it, and "what time is it" stopped being answerable. This
+    is the line every prompt carries again, and the whole answer when he asks
+    for the time outright. No model in the path: the box knows the time.
+    """
+    return "The current date and time is %s." % datetime.datetime.now().strftime(
+        "%A %d %B %Y, %H:%M")
+
+
 # --- self-knowledge as data: read, never invented ---------------------------
 # The model answers questions about itself from this block only.
 SELF_FACTS = (
@@ -295,6 +307,7 @@ def _do_recall(text, topic=""):
         return ("Nothing in your records on that yet, sir. Tell me to remember "
                 "it, and I will bring it back when you ask.")
     prompt = (
+        now_line() + " " +
         "Using ONLY the records, notes and documents below, answer the question. "
         "Quote any figure, date, dose or unit exactly and do not round it. Do "
         "not add any fact the records do not contain; if they do not hold the "
@@ -339,6 +352,7 @@ def _do_search(query, searcher=None):
         return "I could not reach the web, sir."
     lines = "\n".join("- %s: %s" % (r.get("title", ""), r.get("snippet", "")) for r in results)
     prompt = (
+        now_line() + " " +
         "These are web results, general information from outside, not from his "
         "records. Answer the query from them in one or two sentences. Quote any "
         "figure exactly.\n\n" + lines + "\n\nQuery: " + query
@@ -353,6 +367,7 @@ def _do_search(query, searcher=None):
 def _do_ask_self(text):
     return _ask([
         {"role": "system", "content": _persona()},
+        {"role": "system", "content": now_line()},
         {"role": "system", "content": SELF_FACTS},
         {"role": "system", "content": _identity_line()},
         {"role": "user", "content": text},
@@ -363,6 +378,7 @@ def _do_chat(text):
     return _ask([
         {"role": "system", "content": _persona()},
         {"role": "system", "content": VALET_GUARD},
+        {"role": "system", "content": now_line()},
         {"role": "system", "content": _identity_line()},
         {"role": "user", "content": text},
     ], max_tokens=140, temperature=0.7)

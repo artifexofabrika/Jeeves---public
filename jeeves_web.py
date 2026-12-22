@@ -1433,6 +1433,13 @@ def chat():
     if any(q in lower_msg for q in CALORIE_QUESTIONS):
         return jsonify({'reply': _calorie_answer()})
 
+    # ---- The clock is answered by the clock, not the model ----------------
+    # C2. "What time is it" died with standing_rules, and a 3B asked for the
+    # time guesses. The board knows; the model is not consulted.
+    if re.search(r"\b(?:what(?:'s| is) the (?:date|time)|what time is it|time is it"
+                 r"|what(?:'s| is) today(?:'s date)?|what day is it)\b", lower_msg):
+        return jsonify({'reply': valet.now_line()})
+
     # ---- The dispatcher is the front door -------------------------------
     # One grammar-constrained call decides the action and the valet executes
     # it. Everything below this line, the keyword router and the quote and
