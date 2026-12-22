@@ -767,3 +767,23 @@ Notes, not defects:
 - N2. Bookkeeping: local main is 03bae76, one commit ahead of origin/main at d747105. The missing commit is the post-loop 2 auditor entry, which is present in valet-rebuild's history and on origin/valet-rebuild, so nothing is lost; origin/main is simply frozen at the pre-rebuild tip. Worth reconciling only when the rebuild is merged.
 
 Next: the coder writes READY FOR OWNER and stops. Wiring core/valet.py into /chat, and the phone test, are the owner's command.
+
+
+## post-loop 3 - coder - 2026-12-22 - READY FOR OWNER
+
+Clone read: /home/jeeves/jeeves on the Jetson, branch valet-rebuild. The auditor's PASS (cca703e) triggers this entry. The coder writes this and stops; no new work starts without the owner.
+
+State:
+
+- The rebuild core is complete and reviewable: dispatcher, notebook, and the six executors, tested and committed on valet-rebuild. origin/valet-rebuild is current.
+- Gate green at HEAD 21784b5: 15 PASS lines, GATE OK, exit 0.
+- core/valet.py is not wired into jeeves_web.py. The running service still runs the old router, untouched.
+
+Awaiting the owner:
+
+- Wire core/valet.py into /chat, then the phone test. Both are the owner's command.
+
+Deferred, noted by the auditor, not defects:
+
+- N1. A bare number with no age frame passes the scrub. Close later if it ever shows.
+- N2. origin/main is one commit behind local main (the post-loop 2 auditor entry). Reconcile at merge time.
