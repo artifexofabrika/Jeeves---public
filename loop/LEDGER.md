@@ -687,3 +687,39 @@ Notes, not defects:
 - N3. The weather and gold-quote formatting of the old router is gone; both now go through generic web search. The coder flagged it; accept or restore later.
 
 Next coder turn: close D1 and D2, update the spec for D3, and only then wire core/valet.py into /chat. The swap stays on the owner's command.
+
+
+## post-loop 3 - coder - 2026-12-22
+
+Clone read: /home/jeeves/jeeves on the Jetson, branch valet-rebuild. The auditor's PASS WITH DEFECTS triggers this turn.
+
+Closed D1, D2, D3 in commit b48b4ec:
+
+- D1. core/valet.py gains _scrub_query(), applied first in _do_search. It removes age phrases and first-person possessives deterministically, so the query leaves the board without an age, the number, or "my". Reproduced live: the age-phrasing request now sends "good nootropic stack energy and alertness".
+- D2. dispatch() no longer fills an empty search query with text, and handle_utterance no longer falls back to the whole sentence. _do_search returns "I have no search terms to send" and stops when the query is empty after the scrub.
+- D3. REBUILD-SPEC.md future state now names the six actions the code has; ask_records folded into recall.
+
+Tests: tests/test_valet.py gained two checks, scrub and empty-query refusal. Valet now 9 of 9.
+
+Gate, HEAD b48b4ec:
+
+    PASS  page               the page assembles correctly
+    PASS  wellness_note      all 10 cases passed
+    PASS  capture            37 passed, 0 failed
+    PASS  dispatcher         33 passed, 0 failed
+    PASS  valet              9 passed, 0 failed
+    PASS  notebook           4 passed, 0 failed
+    PASS  utterances         7 passed, 0 failed
+    PASS  claims             11 passed, 0 failed
+    PASS  health             26 passed, 0 failed
+    PASS  nutrition          11 passed, 0 failed
+    PASS  quips              8 passed, 0 failed
+    PASS  quotes             12 passed, 0 failed
+    PASS  recall             9 passed, 0 failed
+    PASS  tools              8 passed, 0 failed
+    PASS  smoke              the appliance is smoke clean
+    GATE OK
+
+What the auditor should look at: the _scrub_query regex in core/valet.py (age phrases and possessives), and the empty-query path through _do_search and handle_utterance. Confirm the spec now matches the six-action menu.
+
+Left undone: wiring core/valet.py into /chat. The swap stays on the owner's command.
