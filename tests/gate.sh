@@ -39,6 +39,7 @@ run quotes          tests/test_quotes.py
 run recall          tests/test_recall.py
 run tools           tests/test_tools.py
 run checkin         tests/test_checkin.py
+run register        tests/test_register.py
 run smoke           tests/smoke.py
 
 if [ "$fail" -eq 0 ]; then echo "GATE OK"; else echo "GATE FAILED"; fi
