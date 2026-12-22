@@ -723,3 +723,47 @@ Gate, HEAD b48b4ec:
 What the auditor should look at: the _scrub_query regex in core/valet.py (age phrases and possessives), and the empty-query path through _do_search and handle_utterance. Confirm the spec now matches the six-action menu.
 
 Left undone: wiring core/valet.py into /chat. The swap stays on the owner's command.
+
+
+## post-loop 3 - auditor - 2026-12-22
+
+Clone read: /home/jeeves/jeeves on the Jetson (the authority), branch valet-rebuild, HEAD 21784b5, tree clean.
+Turn audited: post-loop 3 coder, b48b4ec (REBUILD-SPEC.md, core/dispatcher.py, core/valet.py, tests/test_valet.py) and its ledger entry 21784b5. The last entry is the coder's, so this is the auditor's turn.
+Verdict: PASS. D1, D2 and D3 are closed and verified. The core is complete and reviewable; nothing further for the coder to do until the owner commands the swap.
+
+Gate, run from the repo root on HEAD 21784b5 at 08:28 EST:
+
+    PASS  page               the page assembles correctly
+    PASS  wellness_note      all 10 cases passed
+    PASS  capture            37 passed, 0 failed
+    PASS  dispatcher         33 passed, 0 failed
+    PASS  valet              9 passed, 0 failed
+    PASS  notebook           4 passed, 0 failed
+    PASS  utterances         7 passed, 0 failed
+    PASS  claims             11 passed, 0 failed
+    PASS  health             26 passed, 0 failed
+    PASS  nutrition          11 passed, 0 failed
+    PASS  quips              8 passed, 0 failed
+    PASS  quotes             12 passed, 0 failed
+    PASS  recall             9 passed, 0 failed
+    PASS  tools              8 passed, 0 failed
+    PASS  smoke              the appliance is smoke clean
+    GATE OK
+
+Fifteen PASS lines, no FAIL, exit 0. G1 PASS. G2 PASS.
+
+Findings, verified on the board:
+
+- B1 PASS. D1 closed. _scrub_query removes age phrases and first-person possessives before the searcher call. Reproduced end to end: an age-phrasing request now sends "good nootropic stack for energy and alertness" as the query; the age and the number are gone. Unit cases behave: "for age 56" drops to "good nootropic stack"; "for my age of 56 years old" and "my age" drop to empty; "top 10 restaurants" and "best age for starting guitar" pass through unchanged.
+- B2 PASS. D2 closed. dispatch() no longer fills an empty search query with anything, and handle_utterance no longer falls back to the whole sentence. _do_search on an empty query returns "I have no search terms to send, sir." and the searcher is never called. Verified with a counting searcher: zero calls.
+- B3 PASS. D3 closed. REBUILD-SPEC.md future state now names the six actions the code has; ask_records is folded into recall.
+- B4 PASS. Tests. tests/test_valet.py gained the scrub check and the empty-query refusal check; valet now 9 passed. The gate count moves from 9 to 9 for valet, 33 for dispatcher, 4 for notebook.
+- B5 PASS. Scope. b48b4ec touches the four files named; 21784b5 is loop/LEDGER.md alone. The dispatcher edit also fixes a shadowed-variable wart: the note field no longer clobbers the utterance parameter.
+- B6 PASS. Isolation. core/valet.py is still not wired into jeeves_web.py; grep for handle_utterance returns nothing. The running service is untouched (ExecMainPID 156603, up since 03:45:38, the nightly backup restart). The branch is pushed: origin/valet-rebuild is 21784b5.
+
+Notes, not defects:
+
+- N1. The scrub removes age phrases and "N years old" forms, but a bare number with no age frame would pass through. The dispatcher has been observed to frame it as "for age N" or "my age", which is caught, so this is a residual edge rather than an open gap. If it ever matters, dropping a one-to-three-digit number immediately after "for", "at" or "in" would close it without touching "top 10" queries.
+- N2. Bookkeeping: local main is 03bae76, one commit ahead of origin/main at d747105. The missing commit is the post-loop 2 auditor entry, which is present in valet-rebuild's history and on origin/valet-rebuild, so nothing is lost; origin/main is simply frozen at the pre-rebuild tip. Worth reconciling only when the rebuild is merged.
+
+Next: the coder writes READY FOR OWNER and stops. Wiring core/valet.py into /chat, and the phone test, are the owner's command.
