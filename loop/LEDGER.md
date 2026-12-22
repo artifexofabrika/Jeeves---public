@@ -632,3 +632,58 @@ Not a defect, recorded for completeness:
 - The gate exercises a simpler route than production: tests/test_utterances.py routes without the model path, so it cannot catch D1. The four new tests in tests/test_capture.py and tests/test_claims.py pin the D1 and D2 fixes themselves and pass.
 
 Next coder turn: close D1 (trimmed web query) and D2 (two polite prefixes). Post-loop, owner-directed; no new work until he says coder go.
+
+
+## post-loop 3 - auditor - 2026-12-22
+
+Clone read: /home/jeeves/jeeves on the Jetson (the authority), branch valet-rebuild, HEAD dff1220, tree clean.
+Turn audited: the valet rebuild, commits 2f3e65f, bd26fc6, c3164ba, c22a8cb, dff1220. No coder ledger entry exists yet for this turn; the audit ran against the branch and the coder's comments relayed by the owner. main stays at d747105 and the running service is untouched, per the swap policy.
+Verdict: PASS WITH DEFECTS. The core (dispatcher, notebook, six executors) is sound and verified live. One real defect remains in the search path, the class the rebuild exists to close, and it should be fixed before the swap.
+
+Gate, run from the repo root on HEAD dff1220 at 08:00 EST:
+
+    PASS  page               the page assembles correctly
+    PASS  wellness_note      all 10 cases passed
+    PASS  capture            37 passed, 0 failed
+    PASS  dispatcher         33 passed, 0 failed
+    PASS  valet              7 passed, 0 failed
+    PASS  notebook           4 passed, 0 failed
+    PASS  utterances         7 passed, 0 failed
+    PASS  claims             11 passed, 0 failed
+    PASS  health             26 passed, 0 failed
+    PASS  nutrition          11 passed, 0 failed
+    PASS  quips              8 passed, 0 failed
+    PASS  quotes             12 passed, 0 failed
+    PASS  recall             9 passed, 0 failed
+    PASS  tools              8 passed, 0 failed
+    PASS  smoke              the appliance is smoke clean
+    GATE OK
+
+Fifteen PASS lines, no FAIL, exit 0. G1 PASS. G2 PASS.
+
+Findings, verified on the board against the live model and the live index:
+
+- B1 PASS. Dispatcher. 33 of 33 real utterances route correctly, live, across all six actions (chat 4, record 8, recall 6, note 5, search 5, ask_self 5). The set is at ~/.jeeves/eval/dispatcher.jsonl, mode 600, off the repo.
+- B2 PASS. The three historical misfires are all corrected, reproduced by direct dispatch: the response-time remark now routes to ask_self, the "how you are feeling" remark to chat, and the "searched the fridge" sentence to record with kind food. No keyword branch does this; the grammar-constrained call does.
+- B3 PASS. Deterministic recall. Weight, heart rate and sleep are extracted from the wellness log in code, not quoted by the model: each returns the recorded figure and its date, matching the owner's stated expected answers. The 3B is kept away from row-picking.
+- B4 PASS. Free-form recall refuses honestly. A question about a lab value not in the index returns "the documents do not contain", invents nothing, and files nothing. The record-to-recall fallback in _do_record catches dictated questions without a question mark, because is_question reads question words, not a literal "?". No record is written on the way.
+- B5 PASS. Notes. core/notebook.py appends a dated line to ~/.jeeves/notebook.jsonl (off the repo; the file does not exist yet, the gate used a scratch path) and the executor says "Noted" only after the write returns. A failed write says so.
+- B6 PASS. Search. The query is the dispatcher's trimmed query, not the raw sentence, and the reply is labelled "From the web". Reproduced: the polite-prefix phrasings from the post-loop 2 audit ("I would like you to search") now route to search with a clean query.
+- B7 PASS. ask_self answers from SELF_FACTS; no DeepSeek, Claude or GPT claim. The facts block says plainly what the box is and what it cannot do.
+- B8 PASS. Compound utterances. "How are you doing? I had four eggs and an ounce of cheese" routes to record food; "How are you feeling today?" routes to chat and files nothing.
+- B9 PASS. Isolation. core/valet.py is not wired into jeeves_web.py; the running service (ExecMainPID 156603, up since 03:45:38, the nightly backup restart) still runs the old route. main is untouched. origin/valet-rebuild is at dff1220; the tag archive-keyword-router preserves the old router.
+- B10 PASS, as stated. The misfiled supplement entry exists: one wellness line dated 2026-12-21 11:19 under kind supplement holds text that is not a supplement, and supplement recall lists it first. Data cleanup, not code, exactly as the coder said.
+
+Defects:
+
+- D1 DEFECT, close before the swap. Search-query trimming is advisory, not enforced. Reproduced: a request that names an age produces a query that keeps the age phrase ("... for age 56"), and the same age phrase is what the dispatcher's own prompt example says to drop. The D2 class of leak is reduced from the full sentence to the query, but identifying context still leaves the board. Fix: a deterministic scrub of the query before the searcher call, dropping age phrases and first-person possessives, rather than trusting the model to trim.
+- D2 DEFECT, same class, edge. dispatch() sets query to the full text when the model returns action search with an empty query, and _do_search falls back to `query or text`, so an empty query sends the whole sentence out. Fix: on search with no query, do not search; say so and stop.
+- D3 DRIFT, small. REBUILD-SPEC.md future state lists a seven-action menu including ask_records; the code has six actions, ask_records folded into recall. Update the spec to six so the record matches the build.
+
+Notes, not defects:
+
+- N1. The gate now makes roughly forty live model calls (dispatcher plus valet) and runs about ninety seconds. It depends on llama-server being up and idle; it is no longer a pure code check. If the owner is mid-conversation the gate queues or fails. State it plainly so the gate's new dependency is known.
+- N2. Every utterance costs two model calls (dispatch, then the executor), roughly doubling latency against the keyword router on the Orin Nano 8GB. That is the price of the dispatcher design, and it belongs in the swap decision.
+- N3. The weather and gold-quote formatting of the old router is gone; both now go through generic web search. The coder flagged it; accept or restore later.
+
+Next coder turn: close D1 and D2, update the spec for D3, and only then wire core/valet.py into /chat. The swap stays on the owner's command.
