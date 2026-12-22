@@ -1446,6 +1446,14 @@ def chat():
             return jsonify({'reply': "I said: \u201c%s\u201d" % _prev["it"]})
         return jsonify({'reply': "I have not said anything yet, sir."})
 
+    # ---- A fragment is not a question -----------------------------------
+    # C9. A word or two that is neither question nor statement must not reach
+    # the dispatcher, where a garbled "uh" can be filed as a record. The
+    # apology carries his address from the settings file, not the model.
+    if _is_fragment(user_msg):
+        _addr = valet._names_from_settings()[2]
+        return jsonify({'reply': "I did not catch that, %s." % _addr})
+
     # ---- Names come from the settings file, not the model -----------------
     # C1. "What is your name" reached the model before, and a 3B will invent.
     # The settings file is the one source of truth, read on every call.

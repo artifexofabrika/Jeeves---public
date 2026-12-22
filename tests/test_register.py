@@ -102,7 +102,7 @@ def check(name, ok, detail=""):
 # it shrinks as phases land and must be empty when the pass closes.
 
 KNOWN_DEAD = (
-    "C4", "C5", "C9", "C11", "C12", "C13", "C15", "C16",
+    "C4", "C5", "C11", "C12", "C13", "C15", "C16",
     "C17", "C18", "C19", "C20", "C21", "C22", "C23", "C24", "C27", "C6",
     "C25",
 )
@@ -119,7 +119,7 @@ row("C2", "date and time in every prompt", "What time is it right now?", "time i
 row("C4", "weight trend and month arithmetic", "What is my weight trend this month?", "trend")
 row("C5", "search grounding: fetch, quote, cite", "What is the spot price of gold today?", "fetch")
 row("C8", "give me that back", "Say that again", "said")
-row("C9", "a fragment is not filed as a record", "so the", "catch that")
+row("C9", "a fragment is not filed as a record", "uh", "catch that")
 row("C11", "what do you record", "What do you record about me?", "entries")
 row("C12", "operating manual lookup", "What does your operating manual say about the settings page?", "manual")
 row("C13", "module claims for what is held", "Do you hold wellness records and settings on this box?", "wellness")
@@ -181,6 +181,10 @@ def assert_no_model(name, utterance, forbidden=("indisposed",), wanted=()):
 assert_no_model("register C2 answers the clock with no model call",
                 "What time is it right now?",
                 wanted=("current date and time",))
+
+# C9 lives above the dispatcher and is answered from settings, no model.
+assert_no_model("register C9 answers a fragment with no model call",
+                "uh", wanted=("catch that",))
 
 # C1 lives above the dispatcher and answers from the settings file.
 assert_no_model("register C1 answers the name question with no model call",
