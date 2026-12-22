@@ -106,6 +106,10 @@ r = valet._do_search("", searcher=fake_searcher2)
 check("an empty search query does not reach the web",
       not calls2 and "no search terms" in r.lower(), (r, calls2))
 
+# --- the weight answer spells out pounds, so TTS does not say "el bees" -----
+ans = valet._answer_health({"weight"}, [("weight", "2026-12-21 11:19: weight 237.4 pounds")], "what is my weight")
+check("the weight answer spells out pounds", "pounds" in ans and "lb" not in ans, ans)
+
 failed = results.count(False)
 print("\n%d passed, %d failed" % (len(results) - failed, failed))
 sys.exit(1 if failed else 0)

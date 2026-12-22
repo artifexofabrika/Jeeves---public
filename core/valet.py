@@ -168,7 +168,7 @@ def _answer_health(kinds, entries, text):
         if e:
             m = re.search(r"(\d{2,3}(?:\.\d)?)\s*(?:lb|lbs|pounds?)", e, re.I)
             if m:
-                parts.append("Your most recent recorded weight is %s lb on %s."
+                parts.append("Your most recent recorded weight is %s pounds on %s."
                              % (m.group(1), e[:10]))
     if "heart" in kinds:
         e = _newest(entries, "heart")
