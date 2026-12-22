@@ -152,18 +152,40 @@ if code == 401:
 code, _, _ = get("/tts?text=hello")
 check("/tts refuses an anonymous caller", code == 401, f"status {code}")
 
-# --- the chat paths that do not need the model -------------------------
+# --- the chat paths -----------------------------------------------------
+# The first /chat of the day now opens with the supplement check-in, which
+# writes ~/.jeeves/checkin-state.json. A smoke run must not eat his morning
+# greeting, so the file is put back as it was once the greeting is checked.
+CHECKIN_STATE = os.path.join(os.path.expanduser("~"), ".jeeves", "checkin-state.json")
+try:
+    with open(CHECKIN_STATE, encoding="utf-8") as fh:
+        _saved_state = fh.read()
+except OSError:
+    _saved_state = None
+
 code, raw = post("/chat", {"message": "hello"}, session=s)
 check("greeting answers", code == 200, f"status {code}")
 try:
     reply = json.loads(raw).get("reply", "")
 except Exception:
     reply = ""
-check("greeting is the greeting, not a model guess",
-      reply.startswith("Doing well"), repr(reply[:80]))
+# Under the rebuild "hello" is a chat action answered by the local model, so
+# the canned "Doing well" wording of the old router is gone. What must hold is
+# that he gets a real answer.
+check("greeting gets an answer, not a blank", bool(reply.strip()), repr(reply[:80]))
 check("greeting does not recite the inventory", "ingested" not in reply.lower(),
       repr(reply[:120]))
 check("greeting asks after him", reply.rstrip().endswith("?"), repr(reply[-40:]))
+
+try:
+    if _saved_state is None:
+        if os.path.exists(CHECKIN_STATE):
+            os.remove(CHECKIN_STATE)
+    else:
+        with open(CHECKIN_STATE, "w", encoding="utf-8") as fh:
+            fh.write(_saved_state)
+except OSError:
+    pass
 
 code, raw = post("/chat", {"message": "for wellness weight"}, session=s)
 check("a wellness question answers", code == 200, f"status {code}")
