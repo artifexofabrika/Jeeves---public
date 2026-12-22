@@ -1434,6 +1434,18 @@ def chat():
         return jsonify({'reply': _calorie_answer()})
 
     # ---- The clock is answered by the clock, not the model ----------------
+    # ---- Give me that back -----------------------------------------------
+    # C8. The last reply, repeated verbatim from the transcript, no model.
+    if re.search(r"\b(repeat|say (that|it) again|what did you just say|read (that|it) back)\b",
+                 lower_msg):
+        try:
+            _prev = notes_core.previous_exchange(_transcript_path())
+        except Exception:
+            _prev = {}
+        if _prev.get("it"):
+            return jsonify({'reply': "I said: \u201c%s\u201d" % _prev["it"]})
+        return jsonify({'reply': "I have not said anything yet, sir."})
+
     # ---- Names come from the settings file, not the model -----------------
     # C1. "What is your name" reached the model before, and a 3B will invent.
     # The settings file is the one source of truth, read on every call.
