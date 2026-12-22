@@ -1,0 +1,333 @@
+"""The valet: dispatch an utterance, then do the thing.
+
+This is the new front door. The old jeeves_web.py chat route matched words to
+branches; this module asks the dispatcher what the utterance is and executes
+exactly one of six actions, checking every answer against the original words.
+
+The side-effect sinks are injectable (store, searcher, notes path) so the gate
+can exercise the path without writing his real records or spending search
+credit. The model calls are local and free.
+"""
+import datetime
+import json
+import os
+import re
+
+import requests
+
+import config
+from core import capture as capture_core
+from core import dispatcher
+from core import notebook
+import lake_utils
+import web_search
+
+LLM_URL = config.LLM_URL
+
+# --- self-knowledge as data: read, never invented ---------------------------
+# The model answers questions about itself from this block only.
+SELF_FACTS = (
+    "Facts about yourself. Answer questions about what you are from this block "
+    "and nothing else. If the answer is not here, say so plainly instead of "
+    "inventing one.\n"
+    "- You are the owner's private valet. He calls you Crichton.\n"
+    "- You run on his own Jetson Orin Nano Super 8GB, in his home, not in a cloud.\n"
+    "- Your language model is qwen2.5-3b-instruct, quantized Q4_K_M, served locally by llama.cpp.\n"
+    "- You do not use DeepSeek, Claude, GPT, or any hosted or cloud model.\n"
+    "- You keep his records and notes on his own hardware: wellness entries "
+    "(weight, heart rate, sleep, food, supplements, medication, symptoms, mood, "
+    "exercise), notes he tells you to remember, and documents he has ingested.\n"
+    "- Records and notes never leave his hardware. Only an explicit web search "
+    "sends a query out, and the answer is labelled as coming from outside.\n"
+    "- You have no calendar, no email, and you cannot change the microphone or the phone app.\n"
+    "- If you are asked your response token count, response time, or context "
+    "size, say you do not have that figure at hand rather than invent one.\n"
+)
+
+VALET_GUARD = (
+    "You are a valet, not an assistant, not a coach and not a counsellor. "
+    "Follow these rules in every reply: (1) No metaphors, similes, or poetic "
+    "language. (2) Do not describe your internal state or physical environment. "
+    "(3) Do not offer to perform physical actions. (4) Do not summarize project "
+    "status or list modules unless explicitly asked. (5) Keep the answer to 1-2 "
+    "sentences, warm but crisp. (6) Never ask him a question back, never say "
+    "'let us break it down', never reflect his words as a question, and never "
+    "ask what he would like to do. (7) If he makes a statement rather than "
+    "asking something, acknowledge it in one short sentence, or say plainly "
+    "that you have nothing to add, and stop."
+)
+
+# Which wellness kinds a question about each word asks for. Used to filter the
+# wellness log down to the metric he asked about, so the answer is not buried
+# in unrelated entries.
+KIND_WORDS = {
+    "weight": ("weight", "weigh"),
+    "heart": ("heart", "pulse", "bpm"),
+    "sleep": ("sleep", "slept", "woke", "nap", "insomnia"),
+    "food": ("ate", "eat", "eating", "food", "meal", "breakfast", "lunch",
+             "dinner", "snack", "calorie", "protein", "diet"),
+    "supplement": ("supplement", "vitamin", "creatine", "carnitine", "b12",
+                   "d3", "fish oil", "magnesium", "medication", "medicine",
+                   "drug", "dose", "took", "take", "taking"),
+    "mood": ("mood", "felt", "feeling", "anxious", "sad", "stressed", "tired",
+             "angry"),
+    "symptom": ("symptom", "pain", "ache", "sore", "headache"),
+    "exercise": ("exercise", "walk", "walked", "steps", "gym", "workout",
+                 "ran", "run", "bike", "swim", "hike"),
+}
+
+
+def _persona():
+    try:
+        with open(config.PERSONA_FILE, encoding="utf-8") as fh:
+            return fh.read().strip() or "You are a helpful AI assistant."
+    except OSError:
+        return "You are a helpful AI assistant."
+
+
+def _ask(messages, max_tokens=140, temperature=0.7):
+    """One turn with the model. Returns text or a plain apology on failure."""
+    try:
+        r = requests.post(LLM_URL, json={
+            "model": "llama",
+            "messages": messages,
+            "temperature": temperature,
+            "max_tokens": max_tokens,
+        }, timeout=90)
+        if r.ok:
+            return r.json()["choices"][0]["message"]["content"]
+    except Exception:
+        pass
+    return "I am momentarily indisposed, sir."
+
+
+def _extract_items(text):
+    """Model reads the sentence; Python keeps only what the words support."""
+    if not capture_core.might_be_record(text):
+        return []
+    reply = _ask([
+        {"role": "system", "content": capture_core.EXTRACT_SYSTEM},
+        {"role": "user", "content": capture_core.extract_prompt(text)},
+    ], max_tokens=500, temperature=0.1)
+    items = capture_core.parse_items(reply, text)
+    return items or capture_core.items_for(text)
+
+
+def _wellness_entries():
+    """(kind, text) pairs from the wellness log, newest first."""
+    try:
+        ef = lake_utils._make_ef()
+        col = lake_utils.lake_collection("memory_lake", ef)
+        got = col.get(where={"filename": "wellness_log.txt"}, limit=600)
+    except Exception:
+        return []
+    docs = got.get("documents") or []
+    metas = got.get("metadatas") or []
+    rows = []
+    for d, m in zip(docs, metas):
+        if d:
+            rows.append(((m or {}).get("kind") or "note", d))
+    rows.sort(key=lambda r: r[1], reverse=True)
+    return rows
+
+
+def _kinds_for(query):
+    """The wellness kinds a question asks about, by whole word only."""
+    low = (query or "").lower()
+    kinds = set()
+    for kind, words in KIND_WORDS.items():
+        for w in words:
+            if re.search(r"\b" + re.escape(w) + r"\b", low):
+                kinds.add(kind)
+                break
+    return kinds
+
+
+def _body(entry):
+    """The wellness entry with its date and time prefix removed."""
+    return re.sub(r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\s*", "", entry or "")
+
+
+def _newest(entries, kind):
+    for k, t in entries:
+        if k == kind:
+            return t
+    return None
+
+
+def _answer_health(kinds, entries, text):
+    """Deterministic answers for the metrics with one clear value.
+
+    The 3B model quotes a single clean entry correctly but picks the wrong row
+    or invents when handed a list, so the common metrics are extracted here and
+    only the free-form questions reach the model.
+    """
+    parts = []
+    if "weight" in kinds:
+        e = _newest(entries, "weight")
+        if e:
+            m = re.search(r"(\d{2,3}(?:\.\d)?)\s*(?:lb|lbs|pounds?)", e, re.I)
+            if m:
+                parts.append("Your most recent recorded weight is %s lb on %s."
+                             % (m.group(1), e[:10]))
+    if "heart" in kinds:
+        e = _newest(entries, "heart")
+        if e:
+            m = re.search(r"(\d{2,3})\s*(?:beats per minute|bpm)\b", e, re.I)
+            if m:
+                parts.append("Your most recent recorded heart rate is %s beats per minute on %s."
+                             % (m.group(1), e[:10]))
+    if "sleep" in kinds:
+        e = _newest(entries, "sleep")
+        if e:
+            parts.append("Your most recent sleep record is %s on %s." % (_body(e), e[:10]))
+    today = datetime.date.today().strftime("%Y-%m-%d")
+    if "supplement" in kinds:
+        todays = [(k, t) for k, t in entries if k == "supplement" and t.startswith(today)]
+        if todays:
+            parts.append("You logged this morning: %s."
+                         % "; ".join(_body(t) for _, t in todays))
+        else:
+            recent = [(k, t) for k, t in entries if k == "supplement"][:3]
+            if recent:
+                parts.append("Nothing logged for supplements today. The most recent: %s."
+                             % "; ".join("%s on %s" % (_body(t), t[:10]) for _, t in recent))
+    if "food" in kinds:
+        todays = [(k, t) for k, t in entries if k == "food" and t.startswith(today)]
+        if todays:
+            parts.append("You logged today: %s." % "; ".join(_body(t) for _, t in todays))
+        else:
+            recent = [(k, t) for k, t in entries if k == "food"][:3]
+            if recent:
+                parts.append("Nothing logged for food today. The most recent: %s."
+                             % "; ".join("%s on %s" % (_body(t), t[:10]) for _, t in recent))
+    if parts:
+        return " ".join(parts)
+    return None
+
+
+def _do_record(text, store=None):
+    store = store or lake_utils.store_wellness_entry
+    items = _extract_items(text)
+    if not items:
+        # A question with nothing to record is a question about his records,
+        # not chat: "what did I eat today" must not become small talk.
+        if capture_core.is_question(text):
+            return _do_recall(text)
+        return _do_chat(text)
+    stored = []
+    for kind, body in items:
+        try:
+            store(capture_core.entry_text(body), kind=kind)
+            stored.append((kind, body))
+        except Exception:
+            # A failed write must not be claimed as a successful one.
+            continue
+    if not stored:
+        return "Nothing to record, sir."
+    return capture_core.confirmation_items(stored)
+
+
+def _do_recall(text, topic=""):
+    kinds = _kinds_for(text)
+    entries = _wellness_entries()
+    if kinds:
+        ans = _answer_health(kinds, entries, text)
+        if ans:
+            return ans
+    context = ""
+    if kinds:
+        shown = [(k, t) for k, t in entries if k in kinds][:3]
+        if shown:
+            context += "Wellness records, newest first:\n" + "\n".join(
+                t for _, t in shown) + "\n\n"
+    found_notes = notebook.recall(text, limit=3)
+    if found_notes:
+        context += "Notes:\n" + "\n".join(
+            "%s: %s" % (n.get("t", ""), n.get("text", "")) for n in found_notes) + "\n\n"
+    if not kinds:
+        try:
+            snippets, _ = lake_utils.query_lake(text, n=2)
+        except Exception:
+            snippets = []
+        if snippets:
+            context += "Documents:\n" + "\n\n".join(snippets) + "\n\n"
+    if not context:
+        return ("Nothing in your records on that yet, sir. Tell me to remember "
+                "it, and I will bring it back when you ask.")
+    prompt = (
+        "Using ONLY the records, notes and documents below, answer the question. "
+        "Quote any figure, date, dose or unit exactly and do not round it. Do "
+        "not add any fact the records do not contain; if they do not hold the "
+        "answer, say so plainly. Answer only what was asked, in one or two "
+        "sentences, warm but factual.\n\n" + context + "\nQuestion: " + text
+    )
+    return _ask([
+        {"role": "system", "content": _persona()},
+        {"role": "system", "content": prompt},
+    ], max_tokens=140, temperature=0.3)
+
+
+def _do_search(query, searcher=None):
+    if searcher is None:
+        def searcher(q):
+            return web_search.search(q, max_results=3, daily_limit=30)
+    try:
+        results = searcher(query) or []
+    except Exception:
+        results = []
+    if not results:
+        return "I could not reach the web, sir."
+    lines = "\n".join("- %s: %s" % (r.get("title", ""), r.get("snippet", "")) for r in results)
+    prompt = (
+        "These are web results, general information from outside, not from his "
+        "records. Answer the query from them in one or two sentences. Quote any "
+        "figure exactly.\n\n" + lines + "\n\nQuery: " + query
+    )
+    answer = _ask([
+        {"role": "system", "content": _persona()},
+        {"role": "system", "content": prompt},
+    ], max_tokens=120, temperature=0.3)
+    return "From the web, not your records: " + answer
+
+
+def _do_ask_self(text):
+    return _ask([
+        {"role": "system", "content": _persona()},
+        {"role": "system", "content": SELF_FACTS},
+        {"role": "user", "content": text},
+    ], max_tokens=120, temperature=0.2)
+
+
+def _do_chat(text):
+    return _ask([
+        {"role": "system", "content": _persona()},
+        {"role": "system", "content": VALET_GUARD},
+        {"role": "user", "content": text},
+    ], max_tokens=140, temperature=0.7)
+
+
+def _do_note(text, notes_path=None):
+    path = notes_path or notebook.DEFAULT_PATH
+    try:
+        entry = notebook.note(text, path=path)
+        return "Noted: %s." % entry["text"]
+    except Exception:
+        return "I could not write that note, sir."
+
+
+def handle_utterance(text, store=None, searcher=None, notes_path=None):
+    """Route one utterance and execute its action. Returns the reply string."""
+    d = dispatcher.dispatch(text)
+    action = d.get("action", "chat")
+    if action == "record":
+        return _do_record(text, store=store)
+    if action == "recall":
+        return _do_recall(text, topic=d.get("topic", ""))
+    if action == "note":
+        return _do_note(d.get("text") or text, notes_path=notes_path)
+    if action == "search":
+        return _do_search(d.get("query") or text, searcher=searcher)
+    if action == "ask_self":
+        return _do_ask_self(text)
+    return _do_chat(text)

@@ -28,6 +28,7 @@ run page            tests/test_page.py
 run wellness_note   tests/test_wellness_note.py
 run capture         tests/test_capture.py
 run dispatcher      tests/test_dispatcher.py
+run valet            tests/test_valet.py
 run notebook         tests/test_notebook.py
 run utterances      tests/test_utterances.py
 run claims          tests/test_claims.py

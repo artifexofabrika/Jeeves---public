@@ -33,6 +33,8 @@ Examples:
 - "what is my weight" -> action "recall", topic "weight"
 - "what did I take this morning" -> action "recall", topic "supplements this morning"
 - "how long did I sleep last night" -> action "recall", topic "sleep"
+- "what is my heart rate" -> action "recall", topic "heart rate"
+- "what did I eat today" -> action "recall", topic "food today"
 
 "note" - the owner wants something remembered for later, added to a list, flagged, or changed in his files. Also set "text" to the thing to remember.
 Examples:
@@ -69,6 +71,7 @@ Rules that override the examples:
 3. A request to search or find information is "search" even if it mentions supplements, his age, or medication.
 4. A request about the valet's own operation (response time, token count, model, capabilities) is "ask_self", never "record".
 5. A greeting or question followed by a statement about his body is still record. "How are you doing? I had four eggs for breakfast" is record, kind "food".
+6. A question asking about his body is recall, a statement giving the fact is record. "what is my weight", "what was my heart rate", "how long did I sleep", "what did I eat", and "what did I take" are recall; "my weight was 237", "my heart rate was 62", "I slept 7 hours", "I ate two eggs", and "I took creatine" are record.
 
 Fill every field, but leave a field as an empty string when it does not apply. For "record" always set "kind". For "recall" always set "topic". For "note" always set "text". For "search" always set "query".
 """

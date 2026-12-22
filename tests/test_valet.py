@@ -1,0 +1,93 @@
+"""The valet executes the action the dispatcher chose, with side effects sandboxed.
+
+Record, search and note point at fake sinks so the gate never writes his real
+records or spends search credit. ask_self and chat use the local model.
+"""
+import os
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(HERE))
+
+from core import valet
+
+results = []
+
+
+def check(name, ok, detail=""):
+    results.append(ok)
+    print(("PASS " if ok else "FAIL ") + name + (("  " + str(detail)[:120]) if detail and not ok else ""))
+
+
+# --- note: a real write, sandboxed -----------------------------------------
+tmp = tempfile.mkdtemp()
+notes_path = os.path.join(tmp, "notebook.jsonl")
+r = valet.handle_utterance(
+    "Please make a note that the A3 was printed for Herman Miller, not for Vortex.",
+    notes_path=notes_path)
+with open(notes_path, encoding="utf-8") as fh:
+    notes_text = fh.read()
+check("a note request stores and confirms",
+      r.startswith("Noted") and "Herman Miller" in notes_text, r)
+
+# --- record: stored, not chatted -------------------------------------------
+stored = []
+
+
+def fake_store(text, kind="note"):
+    stored.append((kind, text))
+
+
+r = valet.handle_utterance("I had four eggs and an ounce of cheese for breakfast.", store=fake_store)
+check("a health statement is recorded, not chatted",
+      r.startswith("Logged") and any(k == "food" for k, _ in stored), (r, stored))
+
+# --- search: a trimmed query, labelled -------------------------------------
+calls = []
+
+
+def fake_searcher(query):
+    calls.append(query)
+    return [{"title": "Weather in Columbus", "snippet": "High 9 C, low 2 C, 1 percent chance of rain."}]
+
+
+r = valet.handle_utterance("What is the weather going to be like in Columbus, Ohio this week?", searcher=fake_searcher)
+check("a lookup goes to the web with a trimmed query",
+      r.startswith("From the web") and bool(calls) and "what is" not in calls[0].lower(), (r, calls))
+
+# --- ask_self: facts, not invention ----------------------------------------
+r = valet.handle_utterance("What model are you running right now?")
+check("a question about itself is answered from facts, no DeepSeek claim",
+      bool(r) and "deepseek" not in r.lower(), r)
+
+# --- chat: a greeting is chat ----------------------------------------------
+r = valet.handle_utterance("good morning")
+check("a greeting is chat", bool(r), r)
+
+# --- integration: a question about the valet is not filed as his record ----
+stored2 = []
+
+
+def fake_store2(text, kind="note"):
+    stored2.append((kind, text))
+
+
+r = valet.handle_utterance("How are you feeling today?", store=fake_store2)
+check("a question about the valet is not filed as his record", not stored2, (r, stored2))
+
+# --- integration: a body question with nothing to record goes to recall -----
+stored3 = []
+
+
+def fake_store3(text, kind="note"):
+    stored3.append((kind, text))
+
+
+r = valet.handle_utterance("What did I eat today?", store=fake_store3)
+check("a body question with nothing to record is answered, not filed",
+      not stored3 and bool(r) and not r.startswith("Logged"), (r, stored3))
+
+failed = results.count(False)
+print("\n%d passed, %d failed" % (len(results) - failed, failed))
+sys.exit(1 if failed else 0)
