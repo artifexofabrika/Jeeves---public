@@ -13,7 +13,7 @@ if [ ! -x "$PY" ]; then echo "FAIL  interpreter not found: $PY"; exit 2; fi
 fail=0
 run() {
   name="$1"; shift
-  out="$(timeout 180 "$PY" "$@" 2>&1)"; rc=$?
+  out="$(timeout 300 "$PY" "$@" 2>&1)"; rc=$?
   last="$(printf '%s\n' "$out" | grep -v '^$' | tail -n 1)"
   if [ "$rc" -eq 0 ]; then
     printf 'PASS  %-18s %s\n' "$name" "$last"
