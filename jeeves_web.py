@@ -5,6 +5,7 @@ import chromadb
 from chromadb.utils import embedding_functions
 
 from core import capture as capture_core
+from core import checkin as checkin_core
 from core import health as health_core
 from core import notes as notes_core
 from core import quotes as quotes_core
@@ -1438,6 +1439,14 @@ def chat():
     # quip modules and the weather path, is retired.
     try:
         reply = valet.handle_utterance(user_msg)
+        # The first exchange of the day opens with the list and yesterday's
+        # notes. Once a day only; a failure here must not cost him the reply.
+        try:
+            greet = checkin_core.greeting_if_first()
+            if greet:
+                reply = greet + " " + reply
+        except Exception as exc:  # noqa: BLE001
+            print("checkin: %s" % exc, flush=True)
         return jsonify({'reply': reply})
     except Exception as exc:  # noqa: BLE001
         print("valet: dispatcher failed: %s" % exc, flush=True)

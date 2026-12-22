@@ -17,6 +17,7 @@ import requests
 
 import config
 from core import capture as capture_core
+from core import checkin
 from core import dispatcher
 from core import notebook
 import lake_utils
@@ -39,6 +40,8 @@ SELF_FACTS = (
     "exercise), notes he tells you to remember, and documents he has ingested.\n"
     "- Records and notes never leave his hardware. Only an explicit web search "
     "sends a query out, and the answer is labelled as coming from outside.\n"
+    "- You hold his daily supplement schedule and can say what is still "
+    "outstanding on it today.\n"
     "- You have no calendar, no email, and you cannot change the microphone or the phone app.\n"
     "- If you are asked your response token count, response time, or context "
     "size, say you do not have that figure at hand rather than invent one.\n"
@@ -68,7 +71,8 @@ KIND_WORDS = {
              "dinner", "snack", "calorie", "protein", "diet"),
     "supplement": ("supplement", "vitamin", "creatine", "carnitine", "b12",
                    "d3", "fish oil", "magnesium", "medication", "medicine",
-                   "drug", "dose", "took", "take", "taking"),
+                   "drug", "dose", "took", "take", "taking", "rhodiola",
+                   "melatonin", "theanine"),
     "mood": ("mood", "felt", "feeling", "anxious", "sad", "stressed", "tired",
              "angry"),
     "symptom": ("symptom", "pain", "ache", "sore", "headache"),
@@ -336,7 +340,23 @@ def _do_note(text, notes_path=None):
         return "I could not write that note, sir."
 
 
-def handle_utterance(text, store=None, searcher=None, notes_path=None):
+def _do_check(schedule_path=None, entries=None):
+    """What is still outstanding on today's supplement list.
+
+    The schedule comes from disk and the taken side from the wellness log, so
+    the answer compares two records and never guesses.
+    """
+    items = checkin.load_schedule(schedule_path or checkin.DEFAULT_SCHEDULE)
+    if not items:
+        return "I have no daily schedule on file, sir."
+    rows = entries if entries is not None else _wellness_entries()
+    today = datetime.date.today().isoformat()
+    texts = [t for k, t in rows if k == "supplement" and t.startswith(today)]
+    return checkin.missed(items, texts)
+
+
+def handle_utterance(text, store=None, searcher=None, notes_path=None,
+                     schedule_path=None):
     """Route one utterance and execute its action. Returns the reply string."""
     d = dispatcher.dispatch(text)
     action = d.get("action", "chat")
@@ -350,4 +370,6 @@ def handle_utterance(text, store=None, searcher=None, notes_path=None):
         return _do_search(d.get("query") or "", searcher=searcher)
     if action == "ask_self":
         return _do_ask_self(text)
+    if action == "check":
+        return _do_check(schedule_path=schedule_path)
     return _do_chat(text)

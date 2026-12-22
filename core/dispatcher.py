@@ -12,7 +12,7 @@ import requests
 
 LLM_URL = os.getenv("LLM_URL", "http://localhost:8080/v1/chat/completions")
 
-ACTIONS = ("record", "recall", "note", "search", "ask_self", "chat")
+ACTIONS = ("record", "recall", "note", "search", "ask_self", "check", "chat")
 
 SYSTEM = """You are the routing step of a private valet. Read the owner's message and return exactly one JSON object. Never return anything except that JSON.
 
@@ -59,6 +59,13 @@ Examples:
 - "what is your response token count" -> action "ask_self"
 - "are you using a DeepSeek model" -> action "ask_self"
 
+"check" - the owner asks whether he has taken everything on his daily supplement list, or what is still outstanding today.
+Examples:
+- "have I missed anything" -> action "check"
+- "what have I not taken today" -> action "check"
+- "am I behind on my supplements" -> action "check"
+- "which supplements are still outstanding" -> action "check"
+
 "chat" - a greeting, thanks, small talk, or anything not covered above.
 Examples:
 - "good morning" -> action "chat"
@@ -72,6 +79,7 @@ Rules that override the examples:
 4. A request about the valet's own operation (response time, token count, model, capabilities) is "ask_self", never "record".
 5. A greeting or question followed by a statement about his body is still record. "How are you doing? I had four eggs for breakfast" is record, kind "food".
 6. A question asking about his body is recall, a statement giving the fact is record. "what is my weight", "what was my heart rate", "how long did I sleep", "what did I eat", and "what did I take" are recall; "my weight was 237", "my heart rate was 62", "I slept 7 hours", "I ate two eggs", and "I took creatine" are record.
+7. "check" is only for whether the whole daily list is done or what remains on it. A question about one named substance, or about what he took earlier, is recall.
 
 Fill every field, but leave a field as an empty string when it does not apply. For "record" always set "kind". For "recall" always set "topic". For "note" always set "text". For "search" always set "query".
 """
