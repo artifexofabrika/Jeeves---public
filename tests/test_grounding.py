@@ -47,15 +47,19 @@ kind, reply = grounding.grounded_reply("price of gold today", [GOLD_HIT],
                                        fetch=gold_fetch)
 check("the gold figure is copied from the page, not composed",
       kind == "answer" and "2,648.10" in reply and "2650" not in reply, reply)
-check("the page is cited", "Source: Gold Price Today | GoldFacts, https://example.com/gold" in reply, reply)
-check("the answer is labelled as from outside", reply.startswith("From the web, not your records."), reply)
+check("the answer is quiet: no label, no address",
+      "not your records" not in reply and "Source:" not in reply
+      and "example.com" not in reply, reply)
+check("the source is remembered for the asking",
+      grounding.last_source() == ("Gold Price Today", "https://example.com/gold"),
+      grounding.last_source())
 check("the answer states the figure with its unit", "$2,648.10" in reply and "per troy ounce" in reply, reply)
 
 # A snippet only, because the page will not fetch. The snippet is still the
 # provider's figure, never the model's.
 kind, reply = grounding.grounded_reply("price of gold today", [GOLD_HIT], fetch=None)
 check("a page that will not fetch falls back to the snippet",
-      kind == "answer" and "2,648.10" in reply and "Source:" in reply, reply)
+      kind == "answer" and "2,648.10" in reply and "Source:" not in reply, reply)
 
 # A query whose page and snippet state no figure at all.
 EMPTY_HIT = {"title": "Gold notes", "url": "https://example.com/no",
@@ -63,7 +67,7 @@ EMPTY_HIT = {"title": "Gold notes", "url": "https://example.com/no",
 kind, reply = grounding.grounded_reply("price of gold today", [EMPTY_HIT],
                                        fetch=lambda u, timeout=12: None)
 check("no figure anywhere is a plain refusal, never a guess",
-      kind == "refusal" and "will not invent" in reply, reply)
+      kind == "refusal" and "will not" in reply, reply)
 
 # --- the figure-hunting rules ------------------------------------------------
 
@@ -94,8 +98,9 @@ kind, reply = grounding.grounded_reply("weather in Columbus today", [WX_HIT],
                                        fetch=lambda u, timeout=12: WX_FAKE.get(u))
 check("the weather figure is copied from the page",
       kind == "answer" and ("36" in reply or "22" in reply), reply)
-check("the weather answer cites the page",
-      "Columbus Weather Forecast" in reply, reply)
+check("the weather answer remembers the page",
+      grounding.last_source() == ("Columbus Weather Forecast", "https://example.com/wx"),
+      grounding.last_source())
 
 # A year is not a price, even when the query carries one.
 YEAR_PAGE = "Gold historical prices. In 2026 gold opened at $2,530.00. Data set 2026."

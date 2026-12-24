@@ -54,7 +54,8 @@ def fake_searcher(query):
 
 r = valet.handle_utterance("What is the weather going to be like in Columbus, Ohio this week?", searcher=fake_searcher)
 check("a lookup goes to the web with a trimmed query",
-      r.startswith("From the web") and bool(calls) and "what is" not in calls[0].lower(), (r, calls))
+      bool(r) and bool(calls) and "what is" not in calls[0].lower()
+      and "not your records" not in r, (r, calls))
 
 # --- ask_self: facts, not invention ----------------------------------------
 r = valet.handle_utterance("What model are you running right now?")

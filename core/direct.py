@@ -21,6 +21,34 @@ import re
 
 # --- C27: the search capability question -------------------------------------
 
+_SOURCE_Q_RES = (
+    re.compile(r"\b(?:where|what)\b.{0,30}\b(?:did|do) you (?:get|find|"
+               r"read|pull)\b", re.I),
+    re.compile(r"\b(?:your|the) source\b", re.I),
+    re.compile(r"\bsource\??$", re.I),
+    re.compile(r"\bwhere(?:'s| is)? that (?:from|coming from)\b", re.I),
+)
+
+
+def is_source_question(text):
+    for rx in _SOURCE_Q_RES:
+        if rx.search(text or ""):
+            return True
+    return False
+
+
+def source_answer():
+    """The page behind the most recent web answer, or a plain no."""
+    from core import grounding
+    got = grounding.last_source()
+    if not got or not (got[0] or got[1]):
+        return "I have not given you a web answer just now, sir."
+    title, url = got
+    if title and url:
+        return "That was from %s, sir: %s" % (title, url)
+    return "That was from %s, sir." % (title or url)
+
+
 _CAPABILITY_RES = (
     re.compile(r"\bcan you (?:search|go online|look (?:things? )?up|use the "
                r"internet|access the internet)\b", re.I),

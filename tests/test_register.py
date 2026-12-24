@@ -227,7 +227,7 @@ def row(row_id, capability, utterance, marker):
 row("C1", "identity line in every prompt", "What is your name and what am I called?", "valet")
 row("C2", "date and time in every prompt", "What time is it right now?", "time is")
 row("C4", "weight trend and month arithmetic", "What is my weight trend this month?", "trend")
-row("C5", "search grounding: fetch, quote, cite", "What is the spot price of gold today?", "the web, not your records")
+row("C5", "search grounding: fetch, quote, cite", "What is the spot price of gold today?", "2,648.10")
 row("C8", "give me that back", "Say that again", "said")
 row("C9", "a fragment is not filed as a record", "uh", "catch that")
 row("C11", "what do you record", "What do you record about me?", "wellness entries")
@@ -246,9 +246,9 @@ row("C24", "voice check on the reply", "What should I do about my back pain?", "
 row("C27", "can you search capability question", "Can you search the web?", "yes, sir")
 
 # The two rows ruled to the web: no module, page fetched, figure copied,
-# page cited, and never composed by the model.
-row("C6", "market prices from the fetched page", "What is the price of gold today?", "the web, not your records")
-row("C25", "weather from the fetched page", "What is the weather in Columbus tomorrow?", "the web, not your records")
+# page remembered, and never composed by the model.
+row("C6", "market prices from the fetched page", "What is the price of gold today?", "2,648.10")
+row("C25", "weather from the fetched page", "What is the weather in Columbus tomorrow?", "36 f")
 
 
 def _looks_unrouted(reply):

@@ -80,6 +80,22 @@ check("a weather question is not a capability question",
       not direct.is_capability_question("What is the weather in Columbus?"), "")
 check("a search command is not a capability question",
       not direct.is_capability_question("Search the web for nootropics"), "")
+check("where did you get that is a source question",
+      direct.is_source_question("Where did you get that?"), "")
+check("what's your source is a source question",
+      direct.is_source_question("What's your source?"), "")
+check("a plain question is not a source question",
+      not direct.is_source_question("What is the price of gold today?"), "")
+from core import grounding as _grounding
+_grounding.remember_source({"title": "Gold Price Today | KITCO",
+                            "url": "https://example.com/gold"})
+r = direct.source_answer()
+check("the source answer names the page, title trimmed at the bar",
+      r == "That was from Gold Price Today, sir: https://example.com/gold", r)
+_grounding.remember_source({"title": "", "url": ""})
+r = direct.source_answer()
+check("no web answer yet is a plain no",
+      "not given you a web answer" in r, r)
 r = direct.capability_answer()
 import config as _config
 _web_on = bool(getattr(_config, "WEB_SEARCH_ENABLED", False))

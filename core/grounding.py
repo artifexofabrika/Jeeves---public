@@ -1,20 +1,19 @@
-"""C5: grounding for search answers. Fetch the page, copy the figure, cite
-the page, and never let the model compose a number.
+"""C5: grounding for search answers. Fetch the page, copy the figure,
+never let the model compose a number, and keep the citation quiet.
 
 The first rebuild's search action handed three snippets to the model and
 trusted it to quote a figure. A 3B model with that licence produced
 "429.40 USD/oz" for gold on 2026-12-04, a figure that appeared nowhere, and
 on another evening it invented a gold price while summarising a weather
 page. The scope of work now rules (section 5A): the page is fetched, the
-figure is copied exactly as the page states it, the page is cited, and if
-the page cannot be fetched or the figure is not on it, the answer says so
-plainly.
+figure is copied exactly as the page states it, and if the page cannot be
+fetched or the figure is not on it, the answer says so plainly.
 
-Nothing here calls the model. The figure is a string lifted from the page
-text, the sentence is the page's own sentence containing it, and the source
-is the page's title and address. A snippet's figure stands in only when its
-page will not fetch, because it is still the provider's figure and not the
-model's. Weather (C25) and market prices (C6) travel through here too, on
+The owner's ruling from the 2026-12-24 phone test: he knows he asked the
+web, so no label prefixes the answer and no address is read aloud. The
+page behind the figure is still remembered (LAST_SOURCE) and named only
+when he asks for it. Honesty kept, chatter dropped. Nothing here calls the
+model. Weather (C25) and market prices (C6) travel through here too, on
 the same three conditions, so no hardcoded asset table and no weather
 module come back.
 """
@@ -23,13 +22,15 @@ import re
 import requests
 
 UA = {"User-Agent": "Mozilla/5.0 (X11; Linux aarch64) AppleWebKit/537.36"}
-LABEL = "From the web, not your records."
-NO_FIGURE = (LABEL + " I could not fetch the page, or it states no figure I "
-             "can repeat, so there is nothing to report and I will not "
-             "invent one.")
-NO_SENTENCE = (LABEL + " I found pages, sir, but none of them states the "
-               "answer plainly enough for me to repeat it, and I will not "
-               "guess at it.")
+# The owner's ruling from the 2026-12-24 phone test: he knows he asked the
+# web, so no label prefixes the answer and no address is read aloud. The
+# figure is still copied exactly and the page is still remembered; the
+# citation is spoken only when he asks for it.
+NO_FIGURE = ("I could not fetch a page with that figure, sir, and I will "
+             "not guess at one.")
+NO_SENTENCE = ("The pages I found do not state it plainly enough for me to "
+               "repeat, sir.")
+LAST_SOURCE = None
 
 _MONEY = r"\$\s?\d{1,6}(?:,\d{3})*(?:\.\d+)?"
 _MONEY_PRE = r"\b(?:USD|EUR|GBP|CAD|AUD)\s?\d{1,6}(?:,\d{3})*(?:\.\d+)?\b"
@@ -82,7 +83,7 @@ def figure_hint(query):
     return tuple(sorted(out))
 
 
-def fetch_page(url, timeout=12, fetch=None):
+def fetch_page(url, timeout=8, fetch=None):
     """The page as text, or None. HTML tags and scripts are stripped so the
     figure hunt runs over words, and JSON bodies pass through untouched."""
     if fetch is None:
@@ -265,15 +266,31 @@ def _trim_tail(sentence):
     return _TRAIL_RE.split(sentence.strip())[0]
 
 
-def _source(hit):
+def _source_parts(hit):
+    """(title, url) of the page a figure was copied from.
+
+    The title is trimmed at its first "|" because provider titles run long
+    ("Gold Spot Prices | Silver Prices | KITCO") and he asked for the page,
+    not the site's whole menu.
+    """
     title = " ".join(str(hit.get("title") or "").split())
+    title = title.split("|")[0].strip()
     url = str(hit.get("url") or "").strip()
     # A provider redirect is not an address anyone can type or trust.
     if url and not url.startswith("http"):
         url = ""
-    if title and url:
-        return "%s, %s" % (title, url)
-    return title or url
+    return title, url
+
+
+def remember_source(hit):
+    """Record the page behind a web answer, for when he asks for it."""
+    global LAST_SOURCE
+    LAST_SOURCE = _source_parts(hit)
+
+
+def last_source():
+    """The page behind the most recent web answer, or None."""
+    return LAST_SOURCE
 
 
 def _finish(sentence):
@@ -345,8 +362,11 @@ def grounded_reply(query, hits, fetch=None):
     sentence = _sentence_for(source_text, figure)
     if not sentence:
         return ("refusal", NO_SENTENCE)
-    return ("answer", "%s %s Source: %s."
-            % (LABEL, _finish(_trim_tail(sentence)), _source(hit)))
+    # The figure is copied, the page is remembered, and the citation waits
+    # for him to ask.
+    global LAST_SOURCE
+    LAST_SOURCE = _source_parts(hit)
+    return ("answer", _finish(_trim_tail(sentence)))
 
 
 _QSTOP = {"what", "whats", "is", "are", "was", "were", "the", "a", "an",

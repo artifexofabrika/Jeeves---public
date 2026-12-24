@@ -1237,8 +1237,7 @@ def _weather_answer(text):
         if rain is not None:
             parts.append("%d%% chance of precipitation" % rain)
         dayname = "tomorrow" if day == 2 else "today"
-        return ("In " + label + " " + dayname + ": " + ", ".join(parts) +
-                ". From the weather service, not your records.")
+        return "In " + label + " " + dayname + ": " + ", ".join(parts) + "."
     except Exception as exc:  # noqa: BLE001
         print("weather lookup failed: %s" % exc, flush=True)
         return None
@@ -1486,6 +1485,15 @@ def chat():
             return jsonify({'reply': direct_core.capability_answer()})
     except Exception as exc:  # noqa: BLE001
         print("capability question: %s" % exc, flush=True)
+    # ---- The citation on request -----------------------------------------
+    # "Where did you get that?" names the page the last web figure was
+    # copied from. Provenance is quiet by his ruling, not gone: the page
+    # is remembered on every web answer and spoken only when asked.
+    try:
+        if direct_core.is_source_question(user_msg):
+            return jsonify({'reply': direct_core.source_answer()})
+    except Exception as exc:  # noqa: BLE001
+        print("source question: %s" % exc, flush=True)
     try:
         if direct_core.is_dose_question(user_msg):
             return jsonify({'reply': direct_core.dose_answer(user_msg)})
@@ -1765,16 +1773,15 @@ def chat():
                 hits = FIGURES_FIRST[:3]
         if not hits:
             return jsonify({'reply': (
-                "I searched the web for " + query + " and got nothing back, sir. That is the "
-                "network or the provider refusing, not your records."
+                "I searched the web for " + query + " and got nothing back, sir."
             )})
         # If no result carries a digit, the sources did not state the answer, and
         # asking the model anyway is how it produced "429.40 USD/oz" for the gold
         # price on 2026-12-04 — a figure that appears nowhere and is not gold's.
         if not any(re.search(r"\d", str(h.get("snippet", ""))) for h in hits):
             return jsonify({'reply': (
-                "From the web, not your records. The results I found do not state a figure at "
-                "all, sir, so there is nothing to report and I will not invent one."
+                "The results I found do not state a figure at all, sir, "
+                "so there is nothing to report and I will not invent one."
             )})
         # Read the results and answer, rather than handing over the wall of text.
         # The whole snippet is kept: trimming to the last clause removed the very
@@ -1794,15 +1801,14 @@ def chat():
         unsupported = _unsupported_figures(answer, context, query)
         if not answer or unsupported or answer.upper().startswith("NOT FOUND"):
             return jsonify({'reply': (
-                "From the web, not your records. I found sources, sir, but none of them states "
-                "the answer plainly enough for me to repeat it, and I will not guess at it."
+                "I found sources, sir, but none of them states the answer "
+                "plainly enough for me to repeat, and I will not guess at it."
             )})
         if _wants_figure(query) and not re.search(r"\d", answer or ""):
             return jsonify({'reply': (
-                "From the web, not your records. I found pages, sir, but none of them "
-                "states a figure I can repeat, and I will not invent one.")})
-        return jsonify({'reply': "From the web, not your records. "
-                       + _with_source(answer, _cite(hits, answer))})
+                "I found pages, sir, but none of them states a figure I "
+                "can repeat, and I will not invent one.")})
+        return jsonify({'reply': _with_source(answer, _cite(hits, answer))})
     if ("add to wellness" not in lower_msg) and any(
             k in lower_msg for k in ("health data", "wellness", "food intake",
                                      "what do you record", "do you record",

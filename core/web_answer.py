@@ -92,6 +92,12 @@ def weather_answer(text, searcher=None, fetch=None):
         results = []
     if not results:
         return "I could not reach the web, sir, so I have no forecast to give."
+    # The government page first. The commercial pages are built of menus
+    # and answer nothing, and fetching three of them is where the wait
+    # came from: the National Weather Service states the forecast in plain
+    # sentences, so it is tried before anything else and one fetch usually
+    # ends the question.
+    results = _gov_first(results)
     # The page whose text answers the day he asked about. The NWS point
     # forecast states every day in one page, so the hunt is scoped to the
     # paragraph for today, tonight or tomorrow before a figure is chosen.
@@ -107,16 +113,16 @@ def weather_answer(text, searcher=None, fetch=None):
         grounded = grounding.grounded_reply(query, scoped, fetch=lambda u, timeout=12: window)
         if grounded and grounded[0] == "answer" and _states_forecast(grounded[1]):
             return grounded[1]
-    # Nothing unit-bearing yet. The commercial pages are built of menus;
-    # the National Weather Service states the forecast in plain sentences,
-    # so a second query asks for that page by name. One extra search, only
-    # when the first came back with nothing.
-    if len(results) < 3:
-        try:
-            more = searcher("%s site:forecast.weather.gov" % place) or []
-            results = results + more[:2]
-        except Exception:
-            pass
+    # Nothing unit-bearing yet, so a second query asks for the government
+    # page by name. One extra search, only when the first pass failed.
+    try:
+        more = searcher("%s site:forecast.weather.gov" % place) or []
+        known = {str(h.get("url") or "") for h in results}
+        for h in more:
+            if str(h.get("url") or "") not in known:
+                results.append(h)
+    except Exception:
+        pass
     for hit in list(results)[:5]:
         url = str(hit.get("url") or "")
         if "weather.gov" not in url:
@@ -137,6 +143,13 @@ def weather_answer(text, searcher=None, fetch=None):
     if grounded[0] == "answer" and not _states_forecast(grounded[1]):
         return grounding.NO_SENTENCE
     return grounded[1]
+
+
+def _gov_first(hits):
+    """Government forecast pages before commercial menu pages."""
+    gov = [h for h in hits if "weather.gov" in str(h.get("url") or "")]
+    rest = [h for h in hits if "weather.gov" not in str(h.get("url") or "")]
+    return gov + rest
 
 
 def _states_forecast(reply):

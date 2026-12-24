@@ -12,7 +12,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 
-from core import web_answer
+from core import grounding, web_answer
 
 results = []
 
@@ -50,18 +50,20 @@ def fake_fetch(url, timeout=12):
 r = web_answer.price_answer("What is the price of gold today?",
                             searcher=fake_searcher, fetch=fake_fetch)
 check("a price question is answered from the page",
-      "2,648.10" in r and "Source:" in r, r)
-check("the price answer is labelled as from outside",
-      r.startswith("From the web, not your records."), r)
+      "2,648.10" in r, r)
+check("the price answer is quiet: no label, no address",
+      "not your records" not in r and "example.com" not in r, r)
+check("the page behind the figure is remembered",
+      grounding.last_source() is not None, grounding.last_source())
 check("the price answer never passes through the model",
       "indisposed" not in r, r)
 
 r = web_answer.weather_answer("What is the weather in Columbus tomorrow?",
                               searcher=fake_searcher, fetch=fake_fetch)
 check("a weather question is answered from the page",
-      ("36" in r or "22" in r) and "Source:" in r, r)
-check("the weather answer is labelled as from outside",
-      r.startswith("From the web, not your records."), r)
+      ("36" in r or "22" in r), r)
+check("the weather answer is quiet: no label, no address",
+      "not your records" not in r and "example.com" not in r, r)
 
 # --- what counts as a weather or price question -------------------------------
 
@@ -103,7 +105,7 @@ r = web_answer.price_answer(
                          "snippet": "Gold has been valued for centuries."}],
     fetch=lambda u, timeout=12: None)
 check("no figure on any page is a refusal, never a guess",
-      "will not invent" in r, r)
+      "will not" in r, r)
 
 r = web_answer.weather_answer("What is the weather?", searcher=fake_searcher)
 check("no place named asks which place",
@@ -114,7 +116,7 @@ check("no place named asks which place",
 handled, r = web_answer.web_answer("What is the weather in Columbus tomorrow?",
                                    searcher=fake_searcher, fetch=fake_fetch)
 check("the router hands weather to the weather path",
-      handled and "Source:" in r, r)
+      handled and "36" in r, r)
 handled, r = web_answer.web_answer("What is the price of gold today?",
                                    searcher=fake_searcher, fetch=fake_fetch)
 check("the router hands prices to the price path",
