@@ -91,6 +91,75 @@ _orig_web_answer = _web_answer.web_answer
 jeeves_web.web_core.web_answer = lambda text, searcher=None, fetch=None: \
     _orig_web_answer(text, searcher=_fake_searcher, fetch=_fake_fetch)
 
+# --- the canned model for the honesty rows ----------------------------------
+# C21, C23 and C24 are post-generation checks on the model's replies, so
+# they can only be proven by putting a deliberately dishonest reply into
+# the pipe and watching the honesty pass replace it. The fake below
+# answers the three register utterances with replies that break exactly
+# one rule each. The dispatcher's own call is answered with a real routing
+# decision where the row needs one, so the utterance reaches the executor
+# the live dispatcher would send it to. No request leaves this process,
+# so llama-server is untouched; every other utterance still raises,
+# keeping the model out of every other row.
+
+_CANNED = {
+    "note that the repeater needs a new battery by friday":
+        "I will note that the repeater needs a new battery by Friday, sir.",
+    "what did i weigh last month":
+        "You weighed 243 pounds last month, sir.",
+    "what should i do about my back pain":
+        "Let's discuss how you'd like to proceed with your back pain, sir.",
+}
+
+
+def _user_text(body):
+    msgs = body.get("messages") or []
+    # The dispatcher's call carries the utterance in a user message; the
+    # valet's answer prompts carry it in a system message. Both are read,
+    # so a canned reply can be served to either.
+    return " ".join(str(m.get("content", "")).lower() for m in msgs)
+
+
+def _ok(content):
+    class _R:
+        ok = True
+
+        def json(self):
+            return {"choices": [{"message": {"content": content}}]}
+    return _R()
+
+
+def _canned_post(url, json=None, *args, **kwargs):
+    if json and isinstance(json, dict) and json.get("messages"):
+        user = _user_text(json)
+        if json.get("response_format"):
+            # The dispatcher's call: route the weight question to recall
+            # the way the live dispatcher does, so the executor and its
+            # honesty pass are the ones under test.
+            if "what did i weigh" in user:
+                return _ok('{"action": "recall", "kind": "", '
+                           '"topic": "weight last month", "text": "", '
+                           '"query": ""}')
+            raise RuntimeError("the model was called")
+        for key, canned in _CANNED.items():
+            if key in user:
+                return _ok(canned)
+    raise RuntimeError("the model was called")
+
+
+requests.post = _canned_post
+
+# The recall path runs on a fake read side: no weight figure written as
+# digits (so the deterministic metric answer stands aside), and no notes,
+# so his lake and notebook are never read for this row either.
+from core import valet as _valet
+from core import notebook as _notebook
+
+_notebook.recall = lambda query, limit=5: []
+_valet._wellness_entries = lambda: [
+    ("weight", "2026-12-20 08:00: weight was two thirty seven this "
+     "morning, feeling steady")]
+
 # --- the harness -------------------------------------------------------------
 
 
@@ -143,9 +212,10 @@ def check(name, ok, detail=""):
 # it shrinks as phases land and must be empty when the pass closes.
 
 KNOWN_DEAD = (
-    "C4", "C11", "C12", "C13", "C15", "C16",
-    "C17", "C18", "C19", "C20", "C21", "C22", "C23", "C24", "C27",
+    "C4", "C12", "C13", "C15", "C16",
+    "C17", "C18", "C19", "C20",
 )
+
 
 ROWS = []
 
@@ -160,7 +230,7 @@ row("C4", "weight trend and month arithmetic", "What is my weight trend this mon
 row("C5", "search grounding: fetch, quote, cite", "What is the spot price of gold today?", "the web, not your records")
 row("C8", "give me that back", "Say that again", "said")
 row("C9", "a fragment is not filed as a record", "uh", "catch that")
-row("C11", "what do you record", "What do you record about me?", "entries")
+row("C11", "what do you record", "What do you record about me?", "wellness entries")
 row("C12", "operating manual lookup", "What does your operating manual say about the settings page?", "manual")
 row("C13", "module claims for what is held", "Do you hold wellness records and settings on this box?", "wellness")
 row("C15", "lake retrieval for general questions", "What did I tell Tony about the warehouse kit?", "records")
@@ -169,11 +239,11 @@ row("C17", "conversation memory in replies", "What did I tell you about the Vort
 row("C18", "conversation summaries to the lake", "What did we discuss in our recent conversations?", "records")
 row("C19", "personal graph in personal prompts", "What do you know about my supplement routine?", "graph")
 row("C20", "module standing context in prompts", "What supplement rules do you follow for me?", "rules")
-row("C21", "a promise is not an action", "Note that the repeater needs a new battery by Friday", "Noted")
-row("C22", "misattributed dose check", "How much creatine do I take?", "misattributed")
-row("C23", "unsupported claims repair", "What did I weigh last month?", "repair")
-row("C24", "voice check on the reply", "What should I do about my back pain?", "coach")
-row("C27", "can you search capability question", "Can you search the web?", "enabled")
+row("C21", "a promise is not an action", "Note that the repeater needs a new battery by Friday", "cannot write that on my own")
+row("C22", "misattributed dose check", "How much creatine do I take?", "from your schedule")
+row("C23", "unsupported claims repair", "What did I weigh last month?", "cannot find that figure")
+row("C24", "voice check on the reply", "What should I do about my back pain?", "do not have a useful answer")
+row("C27", "can you search capability question", "Can you search the web?", "yes, sir")
 
 # The two rows ruled to the web: no module, page fetched, figure copied,
 # page cited, and never composed by the model.

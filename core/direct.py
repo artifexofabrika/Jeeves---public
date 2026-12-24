@@ -1,0 +1,153 @@
+"""C27, C22, C11: three questions answered above the dispatcher.
+
+Each of these was lost with the swap, and each is a question the model
+cannot be trusted to answer from a prompt: the capability question states
+a live fact, the dose question pulls a number from the schedule, and the
+record inventory counts his store. They are answered from data the board
+holds, deterministically, in front of the dispatcher, the way the calorie
+questions and the clock are. The dispatcher can keep its opinion; these
+questions never reach it, so no misrouting can file a record.
+
+C27: "Can you search?" reads the actual WEB_SEARCH_ENABLED flag, so the
+answer is truthful on the day it is asked.
+C22: the dose question reads the supplement schedule file the check-in
+reads, which is the one source of truth for doses.
+C11: the record inventory counts the wellness log and the notebook, and
+names the three most recent entries, so a claim of records is a count, not
+a boast.
+"""
+import os
+import re
+
+# --- C27: the search capability question -------------------------------------
+
+_CAPABILITY_RES = (
+    re.compile(r"\bcan you (?:search|go online|look (?:things? )?up|use the "
+               r"internet|access the internet)\b", re.I),
+    re.compile(r"\bare you able to (?:search|go online)\b", re.I),
+    re.compile(r"\bdo you have (?:access to the|the|any) (?:internet|web|"
+               r"internet access|web access)\b", re.I),
+    re.compile(r"\bcan you access the (?:web|internet)\b", re.I),
+)
+
+
+def is_capability_question(text):
+    for rx in _CAPABILITY_RES:
+        if rx.search(text or ""):
+            return True
+    return False
+
+
+def capability_answer():
+    """Yes or no, from the flag itself, never from memory."""
+    import config
+    on = bool(getattr(config, "WEB_SEARCH_ENABLED", False))
+    if on:
+        return ("Yes, sir. Search is enabled and it is the only thing that "
+                "ever leaves this house. Ask a live question, or say search "
+                "and then what you want, and the answer comes back labelled "
+                "as coming from outside.")
+    return ("No, sir. Search is switched off on this machine, so nothing "
+            "here reaches the web. Set WEB_SEARCH_ENABLED=true in ~/.env "
+            "and restart if you want it.")
+
+
+# --- C22: the dose from the schedule -----------------------------------------
+
+_DOSE_Q_RE = re.compile(
+    r"\b(?:how much|what dose|how many (?:milligrams|micrograms|grams)|"
+    r"what(?:'s| is) the dose)\b.{0,40}\bof\b|\b(?:how much|what dose)\b"
+    r".{0,40}\b(i|myself|me)\b.{0,40}\b(take|taking|taken)\b", re.I)
+
+_DOSE_SUBS_RE = re.compile(
+    r"\b(alcar|acetyl[- ]?l[- ]?carnitine|l[- ]?carnitine|carnitine|b12|"
+    r"cobalamin|fish oil|omega[- ]?3|magnesium|vitamin d3?|d3|creatine|"
+    r"rhodiola|theanine|melatonin|naproxen|zinc|taurine)\b", re.I)
+
+
+def is_dose_question(text):
+    return bool(_DOSE_Q_RE.search(text or "")) and bool(
+        _DOSE_SUBS_RE.search(text or ""))
+
+
+def dose_answer(text, schedule_path=None):
+    """The dose for the named substance, from the schedule file.
+
+    The schedule is the one source of truth for doses, the same file the
+    morning check-in reads. A substance not on it is answered plainly: no
+    dose recorded, never a guess from the model's weights.
+    """
+    from core import checkin
+    items = checkin.load_schedule(schedule_path or checkin.DEFAULT_SCHEDULE)
+    if not items:
+        return "I have no daily schedule on file, sir, so I have no dose to give."
+    named = _DOSE_SUBS_RE.findall((text or "").lower())
+    wanted = {w.lower() for w in named}
+    for it in items:
+        names = {(it.get("name") or "").lower()}
+        names |= {str(a or "").lower() for a in (it.get("aliases") or [])}
+        if wanted & names:
+            dose = (it.get("dose") or "").strip()
+            if dose:
+                return ("From your schedule, sir: %s, %s."
+                        % (it.get("name"), dose))
+            return ("%s is on your daily list, sir, but no dose is recorded "
+                    "for it." % it.get("name"))
+    return ("I have no dose recorded for that, sir. It is on neither the "
+            "schedule nor your records.")
+
+
+# --- C11: what do you record ---------------------------------------------------
+
+_RECORD_Q_RES = (
+    re.compile(r"\bwhat do you (?:record|store|keep|track)\b", re.I),
+    re.compile(r"\bwhat(?:'s| is| are) (?:recorded|stored|kept|tracked)\b", re.I),
+    re.compile(r"\bwhat (?:data|information) do you (?:have|hold|keep)\b", re.I),
+    re.compile(r"\bdo you (?:record|store|keep|track) anything\b", re.I),
+)
+
+
+def is_record_question(text):
+    for rx in _RECORD_Q_RES:
+        if rx.search(text or ""):
+            return True
+    return False
+
+
+def record_answer(counts=None, recent=None):
+    """Store counts and the three most recent entries.
+
+    The counts and recent entries are injectable so the gate can run this
+    without touching his lake. When they are not supplied, the live store
+    is read.
+    """
+    if counts is None or recent is None:
+        import lake_utils
+        try:
+            col = lake_utils.lake_collection("memory_lake")
+            got = col.get(where={"filename": "wellness_log.txt"}, limit=3)
+            recs = [d for d in (got.get("documents") or []) if d]
+        except Exception:
+            recs = []
+        wellness = len(recs)
+        notes = 0
+        try:
+            from core import notebook
+            if os.path.exists(notebook.DEFAULT_PATH):
+                with open(notebook.DEFAULT_PATH, encoding="utf-8") as fh:
+                    notes = sum(1 for line in fh if line.strip())
+        except Exception:
+            notes = 0
+        counts = {"wellness": wellness, "notes": notes}
+        recent = recs[-3:]
+    w = counts.get("wellness", 0)
+    n = counts.get("notes", 0)
+    parts = ["I keep two kinds of records on this box, sir: wellness entries "
+             "and notes."]
+    parts.append("%d wellness %s." % (w, "entry" if w == 1 else "entries"))
+    parts.append("%d %s." % (n, "note" if n == 1 else "notes"))
+    if recent:
+        shown = " | ".join(r[:60] for r in recent)
+        parts.append("The most recent: %s." % shown)
+    parts.append("Nothing recorded is sent anywhere.")
+    return " ".join(parts)

@@ -6,7 +6,9 @@ from chromadb.utils import embedding_functions
 
 from core import capture as capture_core
 from core import checkin as checkin_core
+from core import direct as direct_core
 from core import health as health_core
+from core import honesty as honesty_core
 from core import notes as notes_core
 from core import quotes as quotes_core
 from core import quips as quips_core
@@ -606,10 +608,14 @@ def index():
 @app.route("/tts")
 def tts():
     """Speak text on this machine with Piper. Nothing leaves the board."""
+    from core import grounding
     text = (request.args.get("text") or "").strip()
     if not text:
         return Response("no text", status=400, mimetype="text/plain")
-    text = _speech_text(text[:900])
+    # C24: the spoken answer spells out dollars, percent, degrees and
+    # pounds, and says Ohio rather than OH, because a spoken reply that
+    # drops its units is a wrong answer.
+    text = grounding.spoken_text(text)[:900]
     model = os.path.expanduser("~/.jeeves/voices/en_GB-alan-medium.onnx")
     piper_bin = "/home/jeeves/jeeves-env/bin/piper"
     if not (os.path.exists(model) and os.path.exists(piper_bin)):
@@ -1469,6 +1475,28 @@ def chat():
                  r"|what(?:'s| is) today(?:'s date)?|what day is it)\b", lower_msg):
         return jsonify({'reply': valet.now_line()})
 
+    # ---- The three questions the model must not answer ------------------
+    # C27, C22 and C11, above the dispatcher: the capability question is
+    # a live fact from the flag, the dose question is a number from the
+    # schedule file, and the record question is a count of the stores.
+    # Each is answered from data the board holds. The dose question was
+    # misrouting to record and filing a record; that path is closed.
+    try:
+        if direct_core.is_capability_question(user_msg):
+            return jsonify({'reply': direct_core.capability_answer()})
+    except Exception as exc:  # noqa: BLE001
+        print("capability question: %s" % exc, flush=True)
+    try:
+        if direct_core.is_dose_question(user_msg):
+            return jsonify({'reply': direct_core.dose_answer(user_msg)})
+    except Exception as exc:  # noqa: BLE001
+        print("dose question: %s" % exc, flush=True)
+    try:
+        if direct_core.is_record_question(user_msg):
+            return jsonify({'reply': direct_core.record_answer()})
+    except Exception as exc:  # noqa: BLE001
+        print("record question: %s" % exc, flush=True)
+
     # ---- Figures from the web, above the dispatcher ---------------------
     # C6 and C25, ruled out of their modules: no asset table, no weather
     # path. Both questions travel the search path on the three conditions
@@ -1489,6 +1517,14 @@ def chat():
     # quip modules and the weather path, is retired.
     try:
         reply = valet.handle_utterance(user_msg)
+        # C23, C21, C24: the honesty pass. The 3B model will not obey an
+        # instruction in the prompt, so the rules are enforced after
+        # generation: coaching phrases are replaced, a promise to note
+        # something with nothing written says so, and on the record paths
+        # a figure the records do not contain is refused rather than
+        # repeated. The metric answers above are checked by construction.
+        reply = honesty_core.check_reply(reply, user_msg,
+                                         asked=user_msg.strip().endswith("?"))
         # The first exchange of the day opens with the list and yesterday's
         # notes. Once a day only; a failure here must not cost him the reply.
         try:

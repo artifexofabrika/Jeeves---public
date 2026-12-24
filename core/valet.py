@@ -20,6 +20,7 @@ from core import capture as capture_core
 from core import checkin
 from core import dispatcher
 from core import grounding
+from core import honesty
 from core import notebook
 import lake_utils
 import web_search
@@ -315,10 +316,15 @@ def _do_recall(text, topic=""):
         "answer, say so plainly. Answer only what was asked, in one or two "
         "sentences, warm but factual.\n\n" + context + "\nQuestion: " + text
     )
-    return _ask([
+    reply = _ask([
         {"role": "system", "content": _persona()},
         {"role": "system", "content": prompt},
     ], max_tokens=140, temperature=0.3)
+    # C23 and C22: the honesty pass on the recall reply. The records shown
+    # are the measure, so an invented figure or a neighbouring dose is
+    # refused rather than repeated, and the refusal carries no figure.
+    return honesty.check_recall_reply(reply, text, context=context,
+                                      asked=text.strip().endswith("?"))
 
 
 def _scrub_query(query):

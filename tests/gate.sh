@@ -40,6 +40,7 @@ run recall          tests/test_recall.py
 run tools           tests/test_tools.py
 run grounding       tests/test_grounding.py
 run web_answer     tests/test_web_answer.py
+run honesty        tests/test_honesty.py
 run checkin         tests/test_checkin.py
 run register        tests/test_register.py
 run smoke           tests/smoke.py
