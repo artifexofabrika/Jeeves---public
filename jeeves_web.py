@@ -12,6 +12,7 @@ from core import quotes as quotes_core
 from core import quips as quips_core
 from core import tools as tools_core
 from core import valet
+from core import web_answer as web_core
 
 app = Flask(__name__)
 
@@ -1467,6 +1468,20 @@ def chat():
     if re.search(r"\b(?:what(?:'s| is) the (?:date|time)|what time is it|time is it"
                  r"|what(?:'s| is) today(?:'s date)?|what day is it)\b", lower_msg):
         return jsonify({'reply': valet.now_line()})
+
+    # ---- Figures from the web, above the dispatcher ---------------------
+    # C6 and C25, ruled out of their modules: no asset table, no weather
+    # path. Both questions travel the search path on the three conditions
+    # in section 5A: the page is fetched, the figure is copied exactly as
+    # the page states it, the page is cited, and the model never writes
+    # the number. Nothing here reaches the dispatcher, so no misrouting
+    # can file a record or spend the turn on small talk.
+    try:
+        handled, web_reply = web_core.web_answer(user_msg)
+        if handled:
+            return jsonify({'reply': web_reply})
+    except Exception as exc:  # noqa: BLE001 - the dispatcher is still behind it
+        print("web_answer: %s" % exc, flush=True)
 
     # ---- The dispatcher is the front door -------------------------------
     # One grammar-constrained call decides the action and the valet executes
