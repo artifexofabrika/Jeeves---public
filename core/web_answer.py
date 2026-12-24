@@ -92,12 +92,58 @@ def weather_answer(text, searcher=None, fetch=None):
         results = []
     if not results:
         return "I could not reach the web, sir, so I have no forecast to give."
+    # The page whose text answers the day he asked about. The NWS point
+    # forecast states every day in one page, so the hunt is scoped to the
+    # paragraph for today, tonight or tomorrow before a figure is chosen.
+    # A page that yields no unit-bearing answer is passed over: a nav bar
+    # with a temperature in it is not a forecast.
+    for hit in list(results)[:3]:
+        url = str(hit.get("url") or "")
+        page = grounding.fetch_page(url, fetch=fetch) if url.startswith("http") else None
+        if not page:
+            continue
+        window = _forecast_window(page, text)
+        scoped = [dict(hit, snippet=window[:500])]
+        grounded = grounding.grounded_reply(query, scoped, fetch=lambda u, timeout=12: window)
+        if grounded and grounded[0] == "answer" and _states_forecast(grounded[1]):
+            return grounded[1]
+    # Nothing unit-bearing yet. The commercial pages are built of menus;
+    # the National Weather Service states the forecast in plain sentences,
+    # so a second query asks for that page by name. One extra search, only
+    # when the first came back with nothing.
+    if len(results) < 3:
+        try:
+            more = searcher("%s site:forecast.weather.gov" % place) or []
+            results = results + more[:2]
+        except Exception:
+            pass
+    for hit in list(results)[:5]:
+        url = str(hit.get("url") or "")
+        if "weather.gov" not in url:
+            continue
+        page = grounding.fetch_page(url, fetch=fetch) if url.startswith("http") else None
+        if not page:
+            continue
+        window = _forecast_window(page, text)
+        scoped = [dict(hit, snippet=window[:500])]
+        grounded = grounding.grounded_reply(query, scoped, fetch=lambda u, timeout=12: window)
+        if grounded and grounded[0] == "answer" and _states_forecast(grounded[1]):
+            return grounded[1]
     grounded = grounding.grounded_reply(query, results, fetch=fetch)
     if not grounded:
         # The page did not state a figure at all. Say so plainly rather
         # than let anything compose one.
         return grounding.NO_FIGURE
+    if grounded[0] == "answer" and not _states_forecast(grounded[1]):
+        return grounding.NO_SENTENCE
     return grounded[1]
+
+
+def _states_forecast(reply):
+    """A forecast answer names its unit, so it is not a nav fragment."""
+    low = (reply or "").lower()
+    return any(u in low for u in ("°f", "°c", "degrees", "percent",
+                                  "chance of", "high near", "low around"))
 
 
 def price_answer(text, searcher=None, fetch=None):
@@ -120,6 +166,81 @@ def price_answer(text, searcher=None, fetch=None):
     if not grounded:
         return grounding.NO_FIGURE
     return grounded[1]
+
+
+_HOLIDAYS = {
+    "dec 25": "christmas", "december 25": "christmas", "dec 24": "christmas eve",
+    "december 24": "christmas eve", "dec 31": "new year", "december 31": "new year",
+    "jan 1": "new year", "january 1": "new year",
+}
+
+
+def _tomorrow_words():
+    import datetime
+    d = datetime.date.today() + datetime.timedelta(days=1)
+    words = [d.strftime("%A").lower()]
+    key = d.strftime("%b %d").lower()
+    if key in _HOLIDAYS:
+        words.append(_HOLIDAYS[key])
+    return words
+
+
+def _forecast_window(text, when):
+    """The page's own sentences for today, tonight or tomorrow.
+
+    The NWS Detailed Forecast runs one paragraph per period, headed by the
+    period name: "This Afternoon ... Tonight ... Christmas Day ...". The
+    window is the text from the matching period to the next one, so the
+    figure quoted is the day he asked about and not one nine days out.
+    Tomorrow is matched by its weekday name or its holiday name, because
+    the service writes "Christmas Day" rather than "Tomorrow".
+    """
+    low = (text or "")
+    # The detailed paragraphs, when the page has them; the summary table
+    # above states the same figures more tersely.
+    at = low.lower().find("detailed forecast")
+    if at >= 0:
+        low = low[at:]
+    spans = [(m.start(), m.group(0)) for m in re.finditer(
+        r"\b(?:This Afternoon|Tonight|Today|Tomorrow|[A-Z][a-z]+day(?: Night)?"
+        r"|(?:Christmas|New Year(?:'s)?)(?: Day| Eve| Night)?)\b", low)]
+    if not spans:
+        return low
+    low_when = (when or "").lower()
+    wanted = _period_names(low_when)
+    if "tomorrow" in low_when:
+        wanted = wanted + tuple(_tomorrow_words())
+    for i, (at, head) in enumerate(spans):
+        if any(w == head.lower() or w in head.lower() for w in wanted
+               if w not in ("today", "this afternoon", "morning")) \
+                or (head.lower() in wanted):
+            end = spans[i + 1][0] if i + 1 < len(spans) else len(low)
+            return low[at:end]
+    for i, (at, head) in enumerate(spans):
+        if head.lower() in wanted:
+            end = spans[i + 1][0] if i + 1 < len(spans) else len(low)
+            return low[at:end]
+    # No head names the day. The periods run in order, so today is the
+    # first block and tomorrow the second; tonight is whichever block
+    # says Tonight.
+    if "tonight" in low_when:
+        for i, (at, head) in enumerate(spans):
+            if "tonight" in head.lower():
+                end = spans[i + 1][0] if i + 1 < len(spans) else len(low)
+                return low[at:end]
+    idx = 1 if ("tomorrow" in low_when and len(spans) > 1) else 0
+    at = spans[idx][0]
+    end = spans[idx + 1][0] if idx + 1 < len(spans) else len(low)
+    return low[at:end]
+
+
+def _period_names(when):
+    low = (when or "").lower()
+    if "tomorrow" in low:
+        return ("tomorrow",)
+    if "tonight" in low:
+        return ("tonight", "evening", "night")
+    return ("today", "this afternoon", "morning")
 
 
 def web_answer(text, searcher=None, fetch=None):
