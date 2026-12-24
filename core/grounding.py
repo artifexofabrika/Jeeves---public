@@ -259,28 +259,44 @@ _WX = {"weather", "forecast", "temperature", "temperatures", "outside"}
 _TAIL = ("today", "tonight", "tomorrow", "this", "week", "now", "right",
          "please", "sir", "outside", "like", "going", "be", "again", "will")
 
+# A place is a capitalised phrase after a preposition: "Columbus, Ohio".
+_PLACE_AFTER = re.compile(
+    r"\b(?:in|for|at|near|around|of)\s+"
+    r"([A-Z][\w.'-]*(?:\s+[A-Z][\w.'-]*)*(?:,\s*[A-Za-z]{2,})?)")
+_PLACE_TAIL = re.compile(r"\s+(?:today|tonight|tomorrow|right now|now|please|sir)\b.*$", re.I)
 
-def _weather_place(low):
+
+def _weather_place(query):
     """The place out of a weather query, or empty.
 
-    Guessing is worse than asking: his own name once became a Dutch town
-    and the word No became one in Denmark. A capitalised phrase after the
-    preposition, or straight after the word weather, is what stands.
+    Typed questions name the place after a preposition in capitals
+    ("weather in Columbus, Ohio"); the dispatcher hands search a trimmed
+    lowercase query ("weather columbus tomorrow") where the place is the
+    word after weather. Guessing is worse than asking: his own name once
+    became a Dutch town and the word No became one in Denmark, so anything
+    that is not a name is left out and the caller asks which place.
     """
-    m = re.search(
-        r"(?:weather|forecast|temperatures?)\w*(?:\s+\w+){0,3}?\s+"
-        r"(?:in|for|at|near|around|of)\s+([a-z][a-z ,.'-]*?)"
-        r"(?=\s+(?:today|tonight|tomorrow|this|week|right|now|please|sir|"
-        r"going|be|and|will|like)\b|\s*[?.!]*$)",
-        low)
+    said = " ".join((query or "").split())
+    if not said:
+        return ""
+    m = _PLACE_AFTER.search(said)
     if m:
-        return re.sub(r"\s+", " ", m.group(1)).strip(" ,.")
-    m = re.search(r"\b(?:weather|forecast)\s+((?:[a-z]+\s*){1,4})", low)
-    if m:
-        words = [w for w in m.group(1).split()
-                 if w not in _TAIL and w not in _WX]
-        return " ".join(words[:2])
-    return ""
+        place = m.group(1)
+    else:
+        low = said.lower()
+        m2 = re.search(r"\b(?:weather|forecast)\s+(.*)$", low)
+        if not m2:
+            return ""
+        words = [w for w in re.findall(r"[a-z0-9.'-]+", m2.group(1))
+                 if w not in _TAIL and w not in _WX and w not in _QSTOP]
+        if not words:
+            return ""
+        place = " ".join(words[:2])
+    place = _PLACE_TAIL.sub("", place).strip(" ,.")
+    if not place or place.lower() in ("weather", "forecast", "today",
+                                      "tomorrow", "tonight"):
+        return ""
+    return place
 
 
 def search_page_terms(query):
@@ -294,7 +310,7 @@ def search_page_terms(query):
     """
     low = " " + " ".join((query or "").lower().split()) + " "
     hint = figure_hint(low)
-    place = _weather_place(low)
+    place = _weather_place(query)
     if place:
         return "%s weather forecast" % place.title()
     if "°" in hint:

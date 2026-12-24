@@ -19,6 +19,7 @@ import config
 from core import capture as capture_core
 from core import checkin
 from core import dispatcher
+from core import grounding
 from core import notebook
 import lake_utils
 import web_search
@@ -337,7 +338,7 @@ def _scrub_query(query):
     return re.sub(r"\s{2,}", " ", q).strip(" ,.;")
 
 
-def _do_search(query, searcher=None):
+def _do_search(query, searcher=None, fetch=None):
     query = _scrub_query(query)
     if not query:
         return "I have no search terms to send, sir."
@@ -350,6 +351,14 @@ def _do_search(query, searcher=None):
         results = []
     if not results:
         return "I could not reach the web, sir."
+    # C5: a figure question is grounded before the model is ever asked. The
+    # page is fetched, the figure is copied exactly as it states it, and the
+    # page is cited. If nothing repeatable is found the refusal says so
+    # plainly, and the model never composes a number. Weather and prices
+    # travel the same road, so no asset table and no weather module exist.
+    grounded = grounding.grounded_reply(query, results, fetch=fetch)
+    if grounded:
+        return grounded[1]
     lines = "\n".join("- %s: %s" % (r.get("title", ""), r.get("snippet", "")) for r in results)
     prompt = (
         now_line() + " " + _identity_line() + " " +
@@ -431,7 +440,7 @@ def _do_check(schedule_path=None, entries=None):
 
 
 def handle_utterance(text, store=None, searcher=None, notes_path=None,
-                     schedule_path=None):
+                     schedule_path=None, fetch=None):
     """Route one utterance and execute its action. Returns the reply string."""
     d = dispatcher.dispatch(text)
     action = d.get("action", "chat")
@@ -442,7 +451,7 @@ def handle_utterance(text, store=None, searcher=None, notes_path=None,
     if action == "note":
         return _do_note(d.get("text") or text, notes_path=notes_path)
     if action == "search":
-        return _do_search(d.get("query") or "", searcher=searcher)
+        return _do_search(d.get("query") or text, searcher=searcher, fetch=fetch)
     if action == "ask_self":
         return _do_ask_self(text)
     if action == "check":
