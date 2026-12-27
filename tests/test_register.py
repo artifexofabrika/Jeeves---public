@@ -109,6 +109,9 @@ _CANNED = {
         "You weighed 243 pounds last month, sir.",
     "what should i do about my back pain":
         "Let's discuss how you'd like to proceed with your back pain, sir.",
+    "what supplement rules do you follow for me":
+        "From the rules you set, sir: I follow them on every turn, and "
+        "they are on this box, not in some cloud.",
 }
 
 
@@ -183,6 +186,12 @@ _FAKE_LAKE = {
 _valet._fetch_lake_snippets = lambda query, n=2: [
     v for k, v in _FAKE_LAKE.items() if k in (query or "").lower()]
 
+# C20: the standing context is faked, so no row reads his rules file or
+# his memory. Static text with no figures in it, so no figure set moves.
+_valet._standing_context = lambda: [
+    "Never run safety checks on him.",
+    "Things he has told you recently, in his own words."]
+
 # C19: the graph is faked, so no row reads his personal file. Conditional,
 # the way the lake and the conversation seams are.
 _valet._graph_context = lambda text: (
@@ -256,7 +265,6 @@ def check(name, ok, detail=""):
 
 KNOWN_DEAD = (
     "C4", "C12",
-    "C20",
 )
 
 

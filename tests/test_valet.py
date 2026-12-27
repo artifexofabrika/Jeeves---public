@@ -112,11 +112,13 @@ _orig_ask = valet._ask
 _orig_entries = valet._wellness_entries
 _orig_lake = valet._fetch_lake_snippets
 _orig_convo = valet._conversation_pieces
+_orig_standing = valet._standing_context
 import core.notebook as _nb_for_valet
 _orig_nb_recall = _nb_for_valet.recall
 valet._ask = lambda messages, max_tokens=140, temperature=0.7: valet.MODEL_DOWN
 valet._wellness_entries = lambda: []
 valet._conversation_pieces = lambda text: []
+valet._standing_context = lambda: []
 valet._fetch_lake_snippets = lambda query, n=2: [
     "Tony asked about the warehouse kit and was told the labels print at "
     "the pack station, two per crate."]
@@ -149,6 +151,7 @@ valet._web_results_for = _orig_web_results
 valet._ask = _orig_ask
 valet._wellness_entries = _orig_entries
 valet._fetch_lake_snippets = _orig_lake
+valet._standing_context = _orig_standing
 valet._conversation_pieces = _orig_convo
 _nb_for_valet.recall = _orig_nb_recall
 
@@ -209,6 +212,49 @@ check("the graph is not offered on a question about his records",
       not _fired, _fired)
 valet._graph_context = _orig_graph
 valet._ask = _orig_ask
+valet._wellness_entries = _orig_entries
+valet._fetch_lake_snippets = _orig_lake
+valet._conversation_pieces = _orig_convo
+_nb_for_valet.recall = _orig_nb_recall
+
+# --- C20: the module standing context rides on every model-built prompt -----
+_orig_standing = valet._standing_context
+valet._standing_context = lambda: [
+    "Never run safety checks on him.",
+    "Things he has told you recently, in his own words."]
+_captured = {}
+
+
+def _capture_ask(messages, max_tokens=140, temperature=0.7):
+    _captured["systems"] = [str(m.get("content", "")) for m in messages
+                            if m.get("role") == "system"]
+    return "Understood, sir."
+
+
+_orig_summ = valet._summarise_exchange
+valet._summarise_exchange = lambda *a, **k: None
+valet._ask = _capture_ask
+valet._wellness_entries = lambda: []
+valet._conversation_pieces = lambda text: []
+valet._fetch_lake_snippets = lambda query, n=2: []
+_nb_for_valet.recall = lambda query, limit=5: []
+valet._graph_context = lambda text: ""
+valet._do_ask_self("What supplement rules do you follow for me?")
+check("ask_self carries the standing context",
+      any("Never run safety checks" in s for s in _captured["systems"]),
+      _captured["systems"])
+valet._do_chat("Good morning.")
+check("chat carries the standing context",
+      any("Never run safety checks" in s for s in _captured["systems"]),
+      _captured["systems"])
+valet._do_recall("What did I tell Tony about the warehouse kit?")
+check("recall carries the standing context",
+      any("Never run safety checks" in s for s in _captured["systems"]),
+      _captured["systems"])
+valet._standing_context = _orig_standing
+valet._summarise_exchange = _orig_summ
+valet._ask = _orig_ask
+valet._graph_context = _orig_graph
 valet._wellness_entries = _orig_entries
 valet._fetch_lake_snippets = _orig_lake
 valet._conversation_pieces = _orig_convo

@@ -344,6 +344,37 @@ def _graph_context(text):
         return ""
 
 
+# --- C20: module standing context, on every model-built prompt ----------------
+
+
+def _standing_context():
+    """Everything a module wants present on every turn, in load order.
+
+    The old route's standing_rules() composed this from the modules and
+    carried it with the date into every prompt; the swap dropped it, and
+    with it went the wellness rules and the memory summary. Composed
+    rather than first-match: returning only one would silently drop the
+    other. A seam, so the gate fakes it and no test reads his files.
+    """
+    try:
+        from modules import load_modules
+        mods = load_modules()
+    except Exception:
+        return []
+    parts = []
+    for m in mods:
+        fn = getattr(m, "standing_context", None)
+        if not callable(fn):
+            continue
+        try:
+            text = (fn() or "").strip()
+        except Exception:
+            text = ""
+        if text:
+            parts.append(text)
+    return parts
+
+
 def _summarise_exchange(text, reply):
     """C18: one sentence about the exchange, written back to the lake.
 
@@ -432,6 +463,8 @@ def _quote_fallback(pieces):
     """
     for block in pieces or []:
         head = block.splitlines()[0].strip().lower() if block else ""
+        if head.startswith("standing context"):
+            continue
         if head.startswith("from the web"):
             label = "From the web, not your records, sir"
         elif head.startswith("about him"):
@@ -461,6 +494,17 @@ def _do_recall(text, topic=""):
             return ans
     pieces = []
     context = ""
+    # C20: the module standing context comes first, as the old route
+    # carried standing_rules first. The wellness rules and the memory
+    # summary are the two that load today.
+    standing = _standing_context()
+    if standing:
+        block = ("Standing context, in force on every turn:\n"
+                 + "\n\n".join(standing))
+        # Context, not pieces: the standing rules govern the answer, but
+        # they are not records, and the quote fallback must never quote
+        # one of them as if it were something he said.
+        context += block + "\n\n"
     if kinds:
         shown = [(k, t) for k, t in entries if k in kinds][:3]
         if shown:
@@ -601,23 +645,44 @@ def _do_search(query, searcher=None, fetch=None):
 
 
 def _do_ask_self(text):
-    return _ask([
+    # C20: the standing context rides here too, so a question about the
+    # rules he set is answered from the rules he set, not from nothing.
+    messages = [
         {"role": "system", "content": _persona()},
+    ]
+    standing = _standing_context()
+    if standing:
+        messages.append({"role": "system", "content":
+                         "Standing context, in force on every turn:\n"
+                         + "\n\n".join(standing)})
+    messages.extend([
         {"role": "system", "content": now_line()},
         {"role": "system", "content": SELF_FACTS},
         {"role": "system", "content": _identity_line()},
         {"role": "user", "content": text},
-    ], max_tokens=120, temperature=0.2)
+    ])
+    return _ask(messages, max_tokens=120, temperature=0.2)
 
 
 def _do_chat(text):
-    return _ask([
+    # C20: the standing context rides on chat as well. The wellness rules
+    # govern exactly the turns a feeling produces, so chat without them is
+    # where a rule the owner set would be silently broken.
+    messages = [
         {"role": "system", "content": _persona()},
         {"role": "system", "content": VALET_GUARD},
+    ]
+    standing = _standing_context()
+    if standing:
+        messages.append({"role": "system", "content":
+                         "Standing context, in force on every turn:\n"
+                         + "\n\n".join(standing)})
+    messages.extend([
         {"role": "system", "content": now_line()},
         {"role": "system", "content": _identity_line()},
         {"role": "user", "content": text},
-    ], max_tokens=140, temperature=0.7)
+    ])
+    return _ask(messages, max_tokens=140, temperature=0.7)
 
 
 def _do_note(text, notes_path=None):
