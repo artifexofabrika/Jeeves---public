@@ -296,6 +296,24 @@ valet._standing_context = _orig_standing
 valet._conversation_pieces = _orig_convo
 _nb_for_valet.recall = _orig_nb_recall
 
+# --- C12: the operating manual, quoted from the lake --------------------------
+valet._ask = lambda messages, max_tokens=140, temperature=0.7: valet.MODEL_DOWN
+valet._fetch_lake_snippets = lambda query, n=2: [
+    "Configuration Guide: The settings page holds the identity fields and "
+    "saves to settings.json on this box."]
+_manual_reply = valet._manual_lookup("What does your operating manual say about "
+                                     "the settings page?")
+check("the manual is quoted verbatim with the model down",
+      _manual_reply.startswith("From the operating manual")
+      and "settings.json" in _manual_reply, _manual_reply)
+valet._fetch_lake_snippets = lambda query, n=2: []
+check("a manual question with no section says so plainly",
+      "cannot find the relevant section" in
+      valet._manual_lookup("What does your operating manual say about the "
+                           "laser array?"))
+valet._ask = _orig_ask
+valet._fetch_lake_snippets = _orig_lake
+
 # --- the weight answer spells out pounds, so TTS does not say "el bees" -----
 ans = valet._answer_health({"weight"}, [("weight", "2026-12-21 11:19: weight 237.4 pounds")], "what is my weight")
 check("the weight answer spells out pounds", "pounds" in ans and "lb" not in ans, ans)

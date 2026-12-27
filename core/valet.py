@@ -486,6 +486,61 @@ def _quote_fallback(pieces):
     return None
 
 
+# --- C12: the operating manual, answered from the lake ------------------------
+
+_MANUAL_PHRASES = ("in your operating manual", "in the operating manual",
+                   "your operating manual", "the operating manual")
+
+
+def is_manual_lookup(text):
+    """He said "operating manual". Nothing else says that."""
+    return "operating manual" in (text or "").lower()
+
+
+def _manual_lookup(text):
+    """The section of the manual that answers the question, quoted.
+
+    The old route queried the lake as "Configuration Guide: ..." and told
+    the model to quote the exact steps and invent no file name, command
+    or procedure; that wording is kept. When the model cannot answer, the
+    retrieved section is quoted verbatim under the manual's own label, so
+    a lookup never dies with the model.
+    """
+    low = (text or "").lower()
+    part = (text or "").strip()
+    for phrase in _MANUAL_PHRASES:
+        at = low.find(phrase)
+        if at >= 0:
+            part = (text or "")[at + len(phrase):].strip(" ,.:?\u201c\u201d")
+            break
+    docs = []
+    if part:
+        docs = _fetch_lake_snippets("Configuration Guide: " + part, n=5)
+    if not docs:
+        return "I cannot find the relevant section in the operating manual, sir."
+    manual = "Operating manual, official product documentation:\n" + "\n\n".join(docs)
+    prompt = (
+        "CRITICAL INSTRUCTION: You are a help desk agent. Below is the official "
+        "product manual. Answer the question by quoting or paraphrasing the EXACT "
+        "steps from the manual. Do not invent any file names, commands, or "
+        "procedures.\n\nOFFICIAL MANUAL:\n" + manual +
+        "\n\nQuestion: " + (part or (text or "").strip())
+    )
+    reply = _ask([
+        {"role": "system", "content": _persona()},
+        {"role": "system", "content": prompt},
+    ], max_tokens=140, temperature=0.2)
+    if not reply or reply == MODEL_DOWN:
+        quoted = _quote_fallback([manual])
+        if quoted:
+            body = quoted.split("\u201c", 1)[-1].rsplit("\u201d", 1)[0]
+            return "From the operating manual, sir: \u201c%s\u201d" % body[:220]
+        return "I cannot find the relevant section in the operating manual, sir."
+    return ("From the operating manual, sir: "
+            + honesty.check_recall_reply(reply, text, context=manual,
+                                         asked=text.strip().endswith("?")))
+
+
 # --- C4: the month and the trends, in arithmetic ------------------------------
 
 _TREND_WORDS = ("trend", "doing", "average", "lately", "recently", "this month",

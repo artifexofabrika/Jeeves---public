@@ -1514,6 +1514,16 @@ def chat():
             return jsonify({'reply': direct_core.holdings_answer()})
     except Exception as exc:  # noqa: BLE001
         print("holdings question: %s" % exc, flush=True)
+    # ---- The operating manual, answered from the lake --------------------
+    # C12. A question about his own documentation is answered from the
+    # lake above the dispatcher: the guide is retrieved, the steps are
+    # quoted exactly, and when the model cannot answer, the manual is
+    # quoted verbatim instead.
+    try:
+        if valet.is_manual_lookup(user_msg):
+            return jsonify({'reply': valet._manual_lookup(user_msg)})
+    except Exception as exc:  # noqa: BLE001
+        print("manual lookup: %s" % exc, flush=True)
 
     # ---- Figures from the web, above the dispatcher ---------------------
     # C6 and C25, ruled out of their modules: no asset table, no weather

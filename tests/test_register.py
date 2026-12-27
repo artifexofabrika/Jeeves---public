@@ -186,6 +186,8 @@ _valet._wellness_entries = lambda: [
 _FAKE_LAKE = {
     "warehouse kit": "Tony asked about the warehouse kit and was told the "
                      "labels print at the pack station, two per crate.",
+    "settings page": "Configuration Guide: The settings page holds the "
+                     "identity fields and saves to settings.json on this box.",
 }
 _valet._fetch_lake_snippets = lambda query, n=2: [
     v for k, v in _FAKE_LAKE.items() if k in (query or "").lower()]
@@ -267,9 +269,7 @@ def check(name, ok, detail=""):
 # the two rows ruled to the web. KNOWN_DEAD holds the rows not yet restored;
 # it shrinks as phases land and must be empty when the pass closes.
 
-KNOWN_DEAD = (
-    "C12",
-)
+KNOWN_DEAD = ()
 
 
 ROWS = []
