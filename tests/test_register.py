@@ -133,10 +133,16 @@ def _canned_post(url, json=None, *args, **kwargs):
     if json and isinstance(json, dict) and json.get("messages"):
         user = _user_text(json)
         if json.get("response_format"):
-            # The dispatcher's call: route the weight question to recall
-            # the way the live dispatcher does, so the executor and its
-            # honesty pass are the ones under test.
-            if "what did i weigh" in user or "warehouse kit" in user:
+            # The dispatcher's call: route the row utterances to recall the
+            # way the live dispatcher does, so the executor and its honesty
+            # pass are the ones under test. The dispatcher's user message IS
+            # the utterance and nothing else, so matching on the last line
+            # cannot touch any other request; the executors' prompts carry
+            # no response_format and no dispatcher schema at all.
+            utterance = (json["messages"][-1].get("content") or "").strip().lower()
+            if (utterance.startswith("what did i weigh")
+                    or utterance.startswith("what did i tell tony")
+                    or utterance.startswith("find me a good nootropic")):
                 return _ok('{"action": "recall", "kind": "", '
                            '"topic": "", "text": "", "query": ""}')
             raise RuntimeError("the model was called")
@@ -168,6 +174,12 @@ _FAKE_LAKE = {
 }
 _valet._fetch_lake_snippets = lambda query, n=2: [
     v for k, v in _FAKE_LAKE.items() if k in (query or "").lower()]
+
+# C16: the web is faked too, so the fallback row never sends a query out.
+_valet._web_results_for = lambda query: [
+    {"title": "Nootropic Stack Guide",
+     "snippet": "A common focus stack pairs caffeine with theanine, taken "
+                "in the morning."}]
 
 # --- the harness -------------------------------------------------------------
 
@@ -221,7 +233,7 @@ def check(name, ok, detail=""):
 # it shrinks as phases land and must be empty when the pass closes.
 
 KNOWN_DEAD = (
-    "C4", "C12", "C16",
+    "C4", "C12",
     "C17", "C18", "C19", "C20",
 )
 

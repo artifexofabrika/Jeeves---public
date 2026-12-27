@@ -320,6 +320,37 @@ def _drop_product_doc(question, snippets):
     return snippets
 
 
+# --- C16: the web, when the lake is weak or advice is wanted ------------------
+
+_ADVICE_RE = re.compile(
+    r"\b(?:find|finding|want|wanting|need|needing|looking\s+for|get|getting|take|taking|"
+    r"start|starting|add|adding|try|trying)\s+"
+    r"(?:(?:me|him|her|us|them)\s+)?"
+    r"(?:a\s+|an\s+|the\s+|some\s+)?(?:good|best|decent|solid|reliable)\b", re.I)
+
+
+def _wants_advice(low):
+    """A recommendation is a question about the world, not about his records.
+
+    The request has to be framed as one: "I need to find a good nootropic
+    stack" is advice; "my bloodwork was good in March, should I worry?" is
+    a statement about his body and must not leave the house. Matching the
+    bare word "good" sent both to the web.
+    """
+    return bool(_ADVICE_RE.search(low or ""))
+
+
+def _web_results_for(query):
+    """The web fallback's search. A seam, so the gate fakes the web and no
+    row of any test ever sends a query out."""
+    if not getattr(config, "WEB_SEARCH_ENABLED", False):
+        return []
+    try:
+        return web_search.search(query, max_results=3, daily_limit=30) or []
+    except Exception:
+        return []
+
+
 def _quote_fallback(pieces):
     """One retrieved piece, quoted verbatim, for the model-down path.
 
@@ -327,13 +358,25 @@ def _quote_fallback(pieces):
     drifts. The quoted line is a subset of the context by construction, so
     the honesty figure rule holds without another pass. Section headers
     carry no record and are skipped; the first content line is the quote.
+    A web block is labelled for what it is: an answer from outside must
+    never read as one of his records.
     """
     for block in pieces or []:
+        label = "From your records, sir"
+        first = ""
         for line in block.splitlines():
             body = " ".join(line.split())
+            if body.lower().startswith("from the web"):
+                label = "From the web, not your records, sir"
+                continue
             if not body or body.endswith(":"):
                 continue
-            return "From your records, sir: \u201c%s\u201d" % body[:220]
+            if body.startswith("- "):
+                body = body[2:]
+            first = body
+            break
+        if first:
+            return "%s: \u201c%s\u201d" % (label, first[:220])
     return None
 
 
@@ -368,6 +411,19 @@ def _do_recall(text, topic=""):
         block = "Documents:\n" + "\n\n".join(snippets)
         pieces.append(block)
         context += block + "\n\n"
+    # C16: a weak lake must not silence the search, and a recommendation is
+    # a question about the world. On 19 December "a good nootropic stack for
+    # my age" was refused because a demographics chunk filled the context
+    # and the fallback only ran on an empty lake. Web lines are labelled in
+    # the context, so the model cannot present them as his records.
+    if not snippets or _wants_advice(text):
+        web_lines = _web_results_for(text)
+        if web_lines:
+            block = ("From the web, not your records (general information):\n"
+                     + "\n".join("- %s: %s" % (r.get("title", ""), r.get("snippet", ""))
+                                  for r in web_lines))
+            pieces.append(block)
+            context += block + "\n\n"
     if not context:
         return ("Nothing in your records on that yet, sir. Tell me to remember "
                 "it, and I will bring it back when you ask.")

@@ -128,6 +128,27 @@ valet._wellness_entries = _orig_entries
 valet._fetch_lake_snippets = _orig_lake
 _nb_for_valet.recall = _orig_nb_recall
 
+# --- C16: a weak lake or an advice request falls back to the web -------------
+valet._ask = lambda messages, max_tokens=140, temperature=0.7: valet.MODEL_DOWN
+valet._wellness_entries = lambda: []
+valet._fetch_lake_snippets = lambda query, n=2: []
+_nb_for_valet.recall = lambda query, limit=5: []
+_orig_web_results = valet._web_results_for
+valet._web_results_for = lambda query: [
+    {"title": "Stack Advice",
+     "snippet": "A common focus stack pairs caffeine with theanine."}]
+r = valet._do_recall("Find me a good nootropic stack for focus")
+check("advice with a weak lake goes to the web and is labelled",
+      "From the web" in r and "caffeine" in r, r)
+check("advice is recognised as advice",
+      valet._wants_advice("find me a good nootropic stack")
+      and not valet._wants_advice("my bloodwork was good in march"), "")
+valet._web_results_for = _orig_web_results
+valet._ask = _orig_ask
+valet._wellness_entries = _orig_entries
+valet._fetch_lake_snippets = _orig_lake
+_nb_for_valet.recall = _orig_nb_recall
+
 # --- the weight answer spells out pounds, so TTS does not say "el bees" -----
 ans = valet._answer_health({"weight"}, [("weight", "2026-12-21 11:19: weight 237.4 pounds")], "what is my weight")
 check("the weight answer spells out pounds", "pounds" in ans and "lb" not in ans, ans)
