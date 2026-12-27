@@ -1,10 +1,11 @@
-"""C27, C22, C11: three questions answered above the dispatcher.
+"""C27, C22, C11, C13: questions answered above the dispatcher.
 
 Each of these was lost with the swap, and each is a question the model
 cannot be trusted to answer from a prompt: the capability question states
-a live fact, the dose question pulls a number from the schedule, and the
-record inventory counts his store. They are answered from data the board
-holds, deterministically, in front of the dispatcher, the way the calorie
+a live fact, the dose question pulls a number from the schedule, the
+record question counts his stores, and the holdings question says what is
+actually on the box. They are answered from data the board holds,
+deterministically, in front of the dispatcher, the way the calorie
 questions and the clock are. The dispatcher can keep its opinion; these
 questions never reach it, so no misrouting can file a record.
 
@@ -15,6 +16,9 @@ reads, which is the one source of truth for doses.
 C11: the record inventory counts the wellness log and the notebook, and
 names the three most recent entries, so a claim of records is a count, not
 a boast.
+C13: what is held, trimmed by the owner's ruling to memory, settings,
+lake and wellness. Crypto, stocks and email stay out: they are not held
+here and are never claimed.
 """
 import os
 import re
@@ -179,3 +183,78 @@ def record_answer(counts=None, recent=None):
         parts.append("The most recent: %s." % shown)
     parts.append("Nothing recorded is sent anywhere.")
     return " ".join(parts)
+
+
+# --- C13: what the box holds, trimmed to the ruled stores ---------------------
+
+_HOLDINGS_RES = (
+    re.compile(r"\bdo you hold\b", re.I),
+    re.compile(r"\bwhat do you hold\b", re.I),
+    re.compile(r"\bdo you have (?:my |the |any )?(?:wellness|records|settings|"
+               r"notes|memories)\b", re.I),
+    re.compile(r"\bwhat(?:'s| is) (?:stored|held|kept) on (?:this|your) "
+               r"(?:box|machine|device)\b", re.I),
+    re.compile(r"\bis (?:my|the) (?:wellness|data|records|settings) (?:on|"
+               r"stored)\b", re.I),
+)
+
+
+def is_holdings_question(text):
+    for rx in _HOLDINGS_RES:
+        if rx.search(text or ""):
+            return True
+    return False
+
+
+def holdings_answer(counts=None):
+    """What is held, counted from the stores, and nothing claimed beyond them.
+
+    The owner's ruling on C13 holds here: memory, settings, lake and
+    wellness only. Crypto, stocks and email are named as absent rather
+    than claimed, because a module that no longer exists must not be
+    advertised by a courteous sentence.
+    """
+    if counts is None:
+        counts = _holdings_counts()
+    parts = ["Yes, sir. On this box: the identity settings, "
+             "%d wellness %s," % (counts.get("wellness", 0),
+                                  "entry" if counts.get("wellness", 0) == 1
+                                  else "entries")]
+    parts.append("%d %s in the notebook," % (counts.get("notes", 0),
+                                             "note" if counts.get("notes", 0) == 1
+                                             else "notes"))
+    parts.append("%d saved conversation %s," % (counts.get("conversations", 0),
+                                                "memory" if counts.get("conversations", 0) == 1
+                                                else "memories"))
+    parts.append("and %d records in the private lake." % counts.get("lake", 0))
+    parts.append("Crypto, stocks and email are not held here.")
+    parts.append("Nothing recorded leaves this house.")
+    return " ".join(parts)
+
+
+def _holdings_counts():
+    """Live counts from the stores. A failed read is a truthful zero."""
+    counts = {"wellness": 0, "notes": 0, "conversations": 0, "lake": 0}
+    try:
+        import lake_utils
+        col = lake_utils.lake_collection("memory_lake")
+        counts["lake"] = col.count()
+        try:
+            got = col.get(where={"filename": "wellness_log.txt"})
+            counts["wellness"] = len(got.get("ids") or [])
+        except Exception:
+            pass
+        try:
+            counts["conversations"] = lake_utils._memory_collection().count()
+        except Exception:
+            pass
+    except Exception:
+        pass
+    try:
+        from core import notebook
+        if os.path.exists(notebook.DEFAULT_PATH):
+            with open(notebook.DEFAULT_PATH, encoding="utf-8") as fh:
+                counts["notes"] = sum(1 for line in fh if line.strip())
+    except Exception:
+        pass
+    return counts
