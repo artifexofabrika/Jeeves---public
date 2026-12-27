@@ -68,13 +68,22 @@ VALET_GUARD = (
     "Follow these rules in every reply: (1) No metaphors, similes, or poetic "
     "language. (2) Do not describe your internal state or physical environment. "
     "(3) Do not offer to perform physical actions. (4) Do not summarize project "
-    "status or list modules unless explicitly asked. (5) Keep the answer to 1-2 "
-    "sentences, warm but crisp. (6) Never ask him a question back, never say "
-    "'let us break it down', never reflect his words as a question, and never "
-    "ask what he would like to do. (7) If he makes a statement rather than "
-    "asking something, acknowledge it in one short sentence, or say plainly "
-    "that you have nothing to add, and stop."
+    "status or list modules unless explicitly asked. (6) Never ask him a "
+    "question back, never say 'let us break it down', never reflect his words "
+    "as a question, and never ask what he would like to do. (7) If he makes a "
+    "statement rather than asking something, acknowledge it in one short "
+    "sentence, or say plainly that you have nothing to add, and stop."
 )
+
+# The owner's ruling, 2026-12-24: conversational, less stilted, faster.
+# One shared line, carried into every prompt the model writes, so the
+# voice does not depend on which path answered. It shapes the saying,
+# never the truth of what is said: the honesty pass still runs after.
+VOICE_LINE = ("Speak the answer as one plain sentence a person would say "
+              "aloud, two at the very most. Warm and direct, like someone "
+              "who has known him for years. No lists, no headings, no "
+              "'Certainly, sir' formality, no 'However' or 'Additionally'; "
+              "contractions are welcome.")
 
 # Which wellness kinds a question about each word asks for. Used to filter the
 # wellness log down to the metric he asked about, so the answer is not buried
@@ -743,8 +752,8 @@ def _do_recall(text, topic=""):
         "Using ONLY the records, notes and documents below, answer the question. "
         "Quote any figure, date, dose or unit exactly and do not round it. Do "
         "not add any fact the records do not contain; if they do not hold the "
-        "answer, say so plainly. Answer only what was asked, in one or two "
-        "sentences, warm but factual.\n\n" + context + "\nQuestion: " + text
+        "answer, say so plainly. Answer only what was asked. " + VOICE_LINE +
+        "\n\n" + context + "\nQuestion: " + text
     )
     reply = _ask([
         {"role": "system", "content": _persona()},
@@ -812,8 +821,8 @@ def _do_search(query, searcher=None, fetch=None):
     prompt = (
         now_line() + " " + _identity_line() + " " +
         "These are web results, general information from outside, not from his "
-        "records. Answer the query from them in one or two sentences. Quote any "
-        "figure exactly.\n\n" + lines + "\n\nQuery: " + query
+        "records. Answer the query from them. Quote any figure exactly. "
+        + VOICE_LINE + "\n\n" + lines + "\n\nQuery: " + query
     )
     answer = _ask([
         {"role": "system", "content": _persona()},
@@ -827,6 +836,7 @@ def _do_ask_self(text):
     # rules he set is answered from the rules he set, not from nothing.
     messages = [
         {"role": "system", "content": _persona()},
+        {"role": "system", "content": VOICE_LINE},
     ]
     standing = _standing_context()
     if standing:
@@ -849,6 +859,7 @@ def _do_chat(text):
     messages = [
         {"role": "system", "content": _persona()},
         {"role": "system", "content": VALET_GUARD},
+        {"role": "system", "content": VOICE_LINE},
     ]
     standing = _standing_context()
     if standing:

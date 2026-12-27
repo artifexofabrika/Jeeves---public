@@ -260,6 +260,44 @@ valet._fetch_lake_snippets = _orig_lake
 valet._conversation_pieces = _orig_convo
 _nb_for_valet.recall = _orig_nb_recall
 
+# --- the voice: one shared line on every model-built prompt -------------------
+_voiced = {}
+
+
+def _voice_capture(messages, max_tokens=140, temperature=0.7):
+    _voiced["systems"] = [str(m.get("content", "")) for m in messages
+                          if m.get("role") == "system"]
+    return "Very good, sir."
+
+
+valet._ask = _voice_capture
+valet._wellness_entries = lambda: []
+valet._conversation_pieces = lambda text: []
+valet._fetch_lake_snippets = lambda query, n=2: []
+valet._standing_context = lambda: []
+_nb_for_valet.recall = lambda query, limit=5: []
+valet._graph_context = lambda text: ""
+valet._do_chat("Good morning.")
+check("chat carries the voice line",
+      any(valet.VOICE_LINE[:40] in s for s in _voiced["systems"]),
+      _voiced["systems"])
+valet._do_ask_self("What can you do?")
+check("ask_self carries the voice line",
+      any(valet.VOICE_LINE[:40] in s for s in _voiced["systems"]),
+      _voiced["systems"])
+_prompt_seen = {}
+_orig_manual = valet._manual_lookup
+valet._do_recall("What did I tell Tony about the warehouse kit?")
+check("recall carries the voice line",
+      any(valet.VOICE_LINE[:40] in s for s in _voiced["systems"]),
+      _voiced["systems"])
+valet._ask = _orig_ask
+valet._wellness_entries = _orig_entries
+valet._fetch_lake_snippets = _orig_lake
+valet._standing_context = _orig_standing
+valet._conversation_pieces = _orig_convo
+_nb_for_valet.recall = _orig_nb_recall
+
 # --- C4: the trend is arithmetic, no model in the path -----------------------
 _model_calls = []
 
