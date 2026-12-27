@@ -103,7 +103,18 @@ player.preload = "auto";
 // When the reply finishes speaking, open the microphone again: that is the
 // whole of the conversational loop. It is also why the recorder is stopped
 // before the request is sent — he must not be recorded answering himself.
+// C30: when the rest of the reply has finished synthesising, the same
+// element chains to it first; the microphone reopens after the last of it.
+var pendingUrl = null;
 player.addEventListener("ended", function () {
+  if (pendingUrl) {
+    var url = pendingUrl;
+    pendingUrl = null;
+    player.src = url;
+    var p = player.play();
+    if (p && p.catch) { p.catch(function () {}); }
+    return;
+  }
   if (listening && CONTINUOUS) { setTimeout(listenOnce, RESUME_MS); }
 });
 var audioPrimed = false;
@@ -129,15 +140,40 @@ function sayFallback(text) {
   }
 }
 
+// C30: the first sentence goes out to Piper and plays now, while the rest
+// of the reply is synthesised in the background and swapped onto the same
+// element when the sentence ends. First sound after one sentence of Piper,
+// not after the whole reply. The single element is not negotiable: a new
+// Audio() created outside a gesture is refused, and that refusal is why
+// only the first reply ever spoke.
+function firstSentence(text) {
+  var t = (text || "").trim();
+  var at = t.search(/[.!?](\s|$)/);
+  if (at < 0) { return t; }
+  return t.slice(0, at + 1).trim() || t;
+}
+
 function say(text) {
   if (!speakOn || !text) return;
   // Piper on the board first: real voice, no cloud. The browser engine is a
   // fallback only, for the case where the endpoint is unavailable.
+  var first = firstSentence(text);
+  var rest = text.slice(first.length).trim();
   try {
     player.pause();
-    player.src = "/tts?text=" + encodeURIComponent(text.slice(0, 900));
+    if (pendingUrl) { try { URL.revokeObjectURL(pendingUrl); } catch (e) {} pendingUrl = null; }
+    player.src = "/tts?text=" + encodeURIComponent(first.slice(0, 900));
     var p = player.play();
     if (p && p.catch) { p.catch(function () { sayFallback(text); }); }
+    if (rest) {
+      fetch("/tts?text=" + encodeURIComponent(rest.slice(0, 900)))
+        .then(function (r) {
+          if (!r.ok) { throw new Error("tts said " + r.status); }
+          return r.blob();
+        })
+        .then(function (b) { pendingUrl = URL.createObjectURL(b); })
+        .catch(function () { pendingUrl = null; });
+    }
   } catch (e) {
     sayFallback(text);
   }

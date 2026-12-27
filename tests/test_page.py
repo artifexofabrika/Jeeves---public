@@ -28,6 +28,10 @@ checks += [
     ("the script reads the injected waits", "TIMING.silence_ms" in js
      and "TIMING.resume_ms" in js),
     ("the old three-second resume default is gone", "RESUME_MS = 3000" not in js),
+    ("the reply speaks from its first sentence", "firstSentence" in js
+     and "/tts?text=" in js),
+    ("the rest of the reply is prefetched", "createObjectURL" in js),
+    ("one audio element for the life of the page", js.count("new Audio(") == 1),
 ]
 
 bad = 0
