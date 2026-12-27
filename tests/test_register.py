@@ -143,6 +143,10 @@ def _canned_post(url, json=None, *args, **kwargs):
             # cannot touch any other request; the executors' prompts carry
             # no response_format and no dispatcher schema at all.
             utterance = (json["messages"][-1].get("content") or "").strip().lower()
+            if utterance.startswith("what is my weight trend"):
+                # C4: the trend is arithmetic in the recall executor.
+                return _ok('{"action": "recall", "kind": "", '
+                           '"topic": "", "text": "", "query": ""}')
             if utterance.startswith("what supplement rules"):
                 # A question about the valet's own rules is ask_self, the
                 # path where C20's standing context will be offered.
@@ -264,7 +268,7 @@ def check(name, ok, detail=""):
 # it shrinks as phases land and must be empty when the pass closes.
 
 KNOWN_DEAD = (
-    "C4", "C12",
+    "C12",
 )
 
 

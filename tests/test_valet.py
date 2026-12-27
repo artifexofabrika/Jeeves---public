@@ -260,6 +260,42 @@ valet._fetch_lake_snippets = _orig_lake
 valet._conversation_pieces = _orig_convo
 _nb_for_valet.recall = _orig_nb_recall
 
+# --- C4: the trend is arithmetic, no model in the path -----------------------
+_model_calls = []
+
+
+def _forbidden_ask(messages, max_tokens=140, temperature=0.7):
+    _model_calls.append(messages)
+    raise RuntimeError("the trend must be arithmetic, not model work")
+
+
+valet._ask = _forbidden_ask
+valet._wellness_entries = lambda: [
+    ("weight", "2026-12-05 08:00: weight was 240.2 pounds"),
+    ("weight", "2026-12-20 08:00: weight was 237.4 pounds")]
+valet._conversation_pieces = lambda text: []
+valet._fetch_lake_snippets = lambda query, n=2: []
+valet._standing_context = lambda: []
+_nb_for_valet.recall = lambda query, limit=5: []
+valet._graph_context = lambda text: ""
+r = valet._do_recall("What is my weight trend this month?")
+check("the weight trend is arithmetic with no model call",
+      not _model_calls and "trend" in r.lower() and "237.4" in r
+      and "240.2" in r, (r, bool(_model_calls)))
+r = valet._do_recall("How am I doing?")
+check("a general how-am-i question draws the month without a model",
+      not _model_calls and bool(r) and "From your own entries" in r, (r, bool(_model_calls)))
+valet._wellness_entries = lambda: []
+r = valet._do_recall("What is my weight trend this month?")
+check("an empty record says plainly there is no trend",
+      not _model_calls and "no trend to draw" in r, (r, bool(_model_calls)))
+valet._ask = _orig_ask
+valet._wellness_entries = _orig_entries
+valet._fetch_lake_snippets = _orig_lake
+valet._standing_context = _orig_standing
+valet._conversation_pieces = _orig_convo
+_nb_for_valet.recall = _orig_nb_recall
+
 # --- the weight answer spells out pounds, so TTS does not say "el bees" -----
 ans = valet._answer_health({"weight"}, [("weight", "2026-12-21 11:19: weight 237.4 pounds")], "what is my weight")
 check("the weight answer spells out pounds", "pounds" in ans and "lb" not in ans, ans)

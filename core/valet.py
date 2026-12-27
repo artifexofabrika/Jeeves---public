@@ -20,6 +20,7 @@ from core import capture as capture_core
 from core import checkin
 from core import dispatcher
 from core import grounding
+from core import health as health_core
 from core import honesty
 from core import notebook
 import lake_utils
@@ -485,9 +486,131 @@ def _quote_fallback(pieces):
     return None
 
 
+# --- C4: the month and the trends, in arithmetic ------------------------------
+
+_TREND_WORDS = ("trend", "doing", "average", "lately", "recently", "this month",
+                "these days", "how am i")
+_MEASURED_WORDS = ("weight", "weigh", "heart", "pulse", "bpm", "calorie", "kcal")
+
+
+def _trend_answer(text, entry_lines):
+    """The trend as numbers, from the same entries the Health tab draws.
+
+    Returns None when the question is not a trend question, so the ordinary
+    recall path takes it. Every answer carries the word "trend": a trend
+    question answered without saying what could not be drawn reads as a
+    dodge.
+    """
+    asked = health_core.normalise_question(text)
+    low = (asked or "").lower()
+    if not any(k in low for k in _TREND_WORDS):
+        return None
+    if not (any(m in low for m in _MEASURED_WORDS) or "how am i" in low):
+        return None
+    focus = None
+    if any(k in low for k in ("heart", "pulse", "bpm")):
+        focus = "heart"
+    elif any(k in low for k in ("calorie", "kcal")):
+        focus = "calories"
+    elif any(k in low for k in ("weight", "weigh")):
+        focus = "weight"
+    drawn = health_core.summary_for(entry_lines)
+    month = health_core.summarise(entry_lines)
+
+    def weights():
+        w = drawn.get("weights") or []
+        if not w:
+            return ("No dated weight readings in the record yet, sir, so there "
+                    "is no trend to draw.")
+        if len(w) == 1:
+            return ("Your weight trend this month rests on one reading, %s lb "
+                    "on %s." % (health_core._num(w[0][1]),
+                                health_core._label(w[0][0])))
+        change = w[-1][1] - w[0][1]
+        return ("Your weight trend: %s lb on %s to %s lb now, %s %s, average "
+                "%s over %d readings."
+                % (health_core._num(w[0][1]), health_core._label(w[0][0]),
+                   health_core._num(w[-1][1]),
+                   "down" if change < 0 else "up",
+                   health_core._num(abs(change)),
+                   health_core._num(drawn.get("weight_average") or 0.0),
+                   len(w)))
+
+    def hearts():
+        h = drawn.get("hearts") or []
+        if not h:
+            return ("No dated heart-rate readings in the record yet, sir, so "
+                    "there is no trend to draw.")
+        if len(h) == 1:
+            return ("Your heart-rate trend this month rests on one reading, "
+                    "%d bpm on %s." % (int(h[0][1]),
+                                       health_core._label(h[0][0])))
+        change = h[-1][1] - h[0][1]
+        return ("Your heart-rate trend: %d bpm on %s to %d bpm now, %s %d, "
+                "average %d over %d readings."
+                % (int(h[0][1]), health_core._label(h[0][0]), int(h[-1][1]),
+                   "down" if change < 0 else "up", abs(int(change)),
+                   round(drawn.get("heart_average") or 0), len(h)))
+
+    def calories():
+        c = drawn.get("calories") or []
+        if not c:
+            return ("No dated calorie totals in the record yet, sir, so there "
+                    "is no trend to draw.")
+        if len(c) == 1:
+            return ("Your calorie trend this month rests on one day, %d "
+                    "calories on %s." % (int(c[0][1]),
+                                         health_core._label(c[0][0])))
+        return ("Your calorie trend: average %d calories over %d logged days, "
+                "latest %d on %s."
+                % (round(drawn.get("calorie_average") or 0), len(c),
+                   int(c[-1][1]), health_core._label(c[-1][0])))
+
+    if focus == "weight":
+        return weights()
+    if focus == "heart":
+        return hearts()
+    if focus == "calories":
+        return calories()
+    parts = []
+    w = drawn.get("weights") or []
+    h = drawn.get("hearts") or []
+    c = drawn.get("calories") or []
+    if w:
+        change = w[-1][1] - w[0][1]
+        parts.append("weight %s %s lb since %s, average %s"
+                     % ("down" if change < 0 else "up",
+                        health_core._num(abs(change)),
+                        health_core._label(w[0][0]),
+                        health_core._num(drawn.get("weight_average") or 0.0)))
+    if h:
+        parts.append("heart rate averaging %d bpm"
+                     % round(drawn.get("heart_average") or 0))
+    if c:
+        parts.append("calories averaging %d over %d logged days"
+                     % (round(drawn.get("calorie_average") or 0), len(c)))
+    counts = (month or {}).get("counts") or {}
+    if counts:
+        parts.append("this month " + ", ".join(
+            "%d %s" % (n, ("note" if n == 1 else "notes"))
+            for n in sorted(counts.values())))
+    if not parts:
+        return ("Nothing is logged yet, sir, so there is no trend to draw.")
+    return "From your own entries: " + "; ".join(parts) + "."
+
+
 def _do_recall(text, topic=""):
-    kinds = _kinds_for(text)
     entries = _wellness_entries()
+    # C4: the trend question is arithmetic on the same entries the Health
+    # tab draws, answered without a model so a 3B cannot round or invent.
+    # It runs before the single-metric answers, which would otherwise
+    # catch "weight trend" and return one reading; the old route excluded
+    # trend words from the measured branch, and this is that exclusion
+    # kept by ordering rather than by wording.
+    trend = _trend_answer(text, [t for _, t in entries])
+    if trend:
+        return trend
+    kinds = _kinds_for(text)
     if kinds:
         ans = _answer_health(kinds, entries, text)
         if ans:
