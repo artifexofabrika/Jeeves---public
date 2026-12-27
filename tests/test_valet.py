@@ -152,6 +152,41 @@ valet._fetch_lake_snippets = _orig_lake
 valet._conversation_pieces = _orig_convo
 _nb_for_valet.recall = _orig_nb_recall
 
+# --- C18: the exchange is summarised and written back to the lake ------------
+import lake_utils as _lake_for_valet
+_orig_store = _lake_for_valet.store_conversation_summary
+_stored = []
+_lake_for_valet.store_conversation_summary = lambda s: _stored.append(s)
+
+
+def _answerer_or_summariser(messages, max_tokens=90, temperature=0.2):
+    content = str((messages or [{}])[-1].get("content", ""))
+    if content.startswith("Summarise the following exchange"):
+        return "He asked about the warehouse kit and got the pack-station answer."
+    return "You told Tony the labels print at the pack station."
+
+
+valet._ask = _answerer_or_summariser
+valet._wellness_entries = lambda: []
+valet._conversation_pieces = lambda text: []
+valet._fetch_lake_snippets = lambda query, n=2: [
+    "Tony asked about the warehouse kit and was told the labels print at "
+    "the pack station, two per crate."]
+_nb_for_valet.recall = lambda query, limit=5: []
+r = valet._do_recall("What did I tell Tony about the warehouse kit?")
+check("the exchange is summarised and written back",
+      bool(_stored) and "warehouse" in _stored[0].lower(), (r, _stored))
+valet._summarise_exchange(
+    "q", "I can only go by what is in your records, sir, and I cannot find "
+         "that figure in them.")
+check("a refusal is not stored as a summary", len(_stored) == 1, _stored)
+_lake_for_valet.store_conversation_summary = _orig_store
+valet._ask = _orig_ask
+valet._wellness_entries = _orig_entries
+valet._fetch_lake_snippets = _orig_lake
+valet._conversation_pieces = _orig_convo
+_nb_for_valet.recall = _orig_nb_recall
+
 # --- the weight answer spells out pounds, so TTS does not say "el bees" -----
 ans = valet._answer_health({"weight"}, [("weight", "2026-12-21 11:19: weight 237.4 pounds")], "what is my weight")
 check("the weight answer spells out pounds", "pounds" in ans and "lb" not in ans, ans)

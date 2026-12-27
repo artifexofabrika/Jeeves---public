@@ -318,6 +318,40 @@ def _conversation_pieces(text):
         return []
 
 
+def _summarise_exchange(text, reply):
+    """C18: one sentence about the exchange, written back to the lake.
+
+    The old route asked for one concise sentence capturing the key topic
+    and stored it when it was more than ten characters. A refusal is not
+    an answer, and a summary of a refusal is noise filed as memory, so
+    the refusal family is not stored. A seam by way of _ask, so the gate
+    fakes the model and no test stores anything in his lake.
+    """
+    if not reply or reply == MODEL_DOWN:
+        return
+    final = (reply or "").strip()
+    if final.startswith(("I can only go by", "I do not have a useful answer",
+                         "I cannot write that", "Noted, sir.")) \
+            or final.endswith("no dose for it is recorded"):
+        return
+    try:
+        summary = _ask([
+            {"role": "system", "content": _persona()},
+            {"role": "user", "content":
+                "Summarise the following exchange in one concise sentence, "
+                "capturing the key topic.\nUser: %s\nAssistant: %s"
+                % (text, final)},
+        ], max_tokens=90, temperature=0.2)
+    except Exception:
+        return
+    summary = (summary or "").strip()
+    if summary and len(summary) > 10 and "indisposed" not in summary:
+        try:
+            lake_utils.store_conversation_summary(summary)
+        except Exception:
+            pass
+
+
 def _drop_product_doc(question, snippets):
     """Product-documentation chunks are refused to food and health questions."""
     low = (question or "").lower()
@@ -467,8 +501,14 @@ def _do_recall(text, topic=""):
     # C23 and C22: the honesty pass on the recall reply. The records shown
     # are the measure, so an invented figure or a neighbouring dose is
     # refused rather than repeated, and the refusal carries no figure.
-    return honesty.check_recall_reply(reply, text, context=context,
-                                      asked=text.strip().endswith("?"))
+    final = honesty.check_recall_reply(reply, text, context=context,
+                                       asked=text.strip().endswith("?"))
+    # C18: the exchange is summarised and written back to the lake, so a
+    # later "what did we discuss" finds it. Only a model-produced answer is
+    # stored; the quote fallback is a record quoted, not a conversation.
+    if reply and reply != MODEL_DOWN:
+        _summarise_exchange(text, final)
+    return final
 
 
 def _scrub_query(query):

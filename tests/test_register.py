@@ -143,6 +143,7 @@ def _canned_post(url, json=None, *args, **kwargs):
             if (utterance.startswith("what did i weigh")
                     or utterance.startswith("what did i tell tony")
                     or utterance.startswith("what did i tell you")
+                    or utterance.startswith("what did we discuss")
                     or utterance.startswith("find me a good nootropic")):
                 return _ok('{"action": "recall", "kind": "", '
                            '"topic": "", "text": "", "query": ""}')
@@ -243,7 +244,7 @@ def check(name, ok, detail=""):
 
 KNOWN_DEAD = (
     "C4", "C12",
-    "C18", "C19", "C20",
+    "C19", "C20",
 )
 
 
