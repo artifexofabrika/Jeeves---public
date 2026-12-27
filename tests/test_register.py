@@ -212,7 +212,7 @@ def check(name, ok, detail=""):
 # it shrinks as phases land and must be empty when the pass closes.
 
 KNOWN_DEAD = (
-    "C4", "C12", "C13", "C15", "C16",
+    "C4", "C12", "C15", "C16",
     "C17", "C18", "C19", "C20",
 )
 

@@ -1504,6 +1504,16 @@ def chat():
             return jsonify({'reply': direct_core.record_answer()})
     except Exception as exc:  # noqa: BLE001
         print("record question: %s" % exc, flush=True)
+    # ---- What the box holds, counted, not claimed ------------------------
+    # C13, trimmed by the owner's ruling to memory, settings, lake and
+    # wellness. Crypto, stocks and email are named as absent rather than
+    # advertised, because a module that no longer exists must not be
+    # claimed by a courteous sentence. Answered from the stores, no model.
+    try:
+        if direct_core.is_holdings_question(user_msg):
+            return jsonify({'reply': direct_core.holdings_answer()})
+    except Exception as exc:  # noqa: BLE001
+        print("holdings question: %s" % exc, flush=True)
 
     # ---- Figures from the web, above the dispatcher ---------------------
     # C6 and C25, ruled out of their modules: no asset table, no weather
