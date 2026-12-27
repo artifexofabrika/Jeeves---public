@@ -136,10 +136,9 @@ def _canned_post(url, json=None, *args, **kwargs):
             # The dispatcher's call: route the weight question to recall
             # the way the live dispatcher does, so the executor and its
             # honesty pass are the ones under test.
-            if "what did i weigh" in user:
+            if "what did i weigh" in user or "warehouse kit" in user:
                 return _ok('{"action": "recall", "kind": "", '
-                           '"topic": "weight last month", "text": "", '
-                           '"query": ""}')
+                           '"topic": "", "text": "", "query": ""}')
             raise RuntimeError("the model was called")
         for key, canned in _CANNED.items():
             if key in user:
@@ -159,6 +158,16 @@ _notebook.recall = lambda query, limit=5: []
 _valet._wellness_entries = lambda: [
     ("weight", "2026-12-20 08:00: weight was two thirty seven this "
      "morning, feeling steady")]
+
+# C15: the lake is faked, so no row reads his documents. The canned chunk
+# answers the warehouse-kit row only; every other query gets nothing, so
+# the other rows keep the contexts they were built on.
+_FAKE_LAKE = {
+    "warehouse kit": "Tony asked about the warehouse kit and was told the "
+                     "labels print at the pack station, two per crate.",
+}
+_valet._fetch_lake_snippets = lambda query, n=2: [
+    v for k, v in _FAKE_LAKE.items() if k in (query or "").lower()]
 
 # --- the harness -------------------------------------------------------------
 
@@ -212,7 +221,7 @@ def check(name, ok, detail=""):
 # it shrinks as phases land and must be empty when the pass closes.
 
 KNOWN_DEAD = (
-    "C4", "C12", "C15", "C16",
+    "C4", "C12", "C16",
     "C17", "C18", "C19", "C20",
 )
 

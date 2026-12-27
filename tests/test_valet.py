@@ -107,6 +107,27 @@ r = valet._do_search("", searcher=fake_searcher2)
 check("an empty search query does not reach the web",
       not calls2 and "no search terms" in r.lower(), (r, calls2))
 
+# --- C15: with the model down, recall quotes the record verbatim ------------
+_orig_ask = valet._ask
+_orig_entries = valet._wellness_entries
+_orig_lake = valet._fetch_lake_snippets
+import core.notebook as _nb_for_valet
+_orig_nb_recall = _nb_for_valet.recall
+valet._ask = lambda messages, max_tokens=140, temperature=0.7: valet.MODEL_DOWN
+valet._wellness_entries = lambda: []
+valet._fetch_lake_snippets = lambda query, n=2: [
+    "Tony asked about the warehouse kit and was told the labels print at "
+    "the pack station, two per crate."]
+_nb_for_valet.recall = lambda query, limit=5: []
+r = valet._do_recall("What did I tell Tony about the warehouse kit?")
+check("with the model down, recall quotes the record verbatim",
+      r.startswith("From your records") and "warehouse kit" in r
+      and "pack station" in r and "\u201c" in r, r)
+valet._ask = _orig_ask
+valet._wellness_entries = _orig_entries
+valet._fetch_lake_snippets = _orig_lake
+_nb_for_valet.recall = _orig_nb_recall
+
 # --- the weight answer spells out pounds, so TTS does not say "el bees" -----
 ans = valet._answer_health({"weight"}, [("weight", "2026-12-21 11:19: weight 237.4 pounds")], "what is my weight")
 check("the weight answer spells out pounds", "pounds" in ans and "lb" not in ans, ans)

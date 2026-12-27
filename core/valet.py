@@ -281,6 +281,62 @@ def _do_record(text, store=None):
     return capture_core.confirmation_items(stored)
 
 
+# --- C15: the lake, queried, filtered and quotable ---------------------------
+
+MODEL_DOWN = "I am momentarily indisposed, sir."
+
+# Ported from the old route: a food or health question must not be answered
+# from the appliance's own product pages, which is how a business-model
+# chunk once sat under "what did I eat".
+FOOD_HEALTH_TRIGGERS = {
+    "calorie", "protein", "fat", "carb", "nutrition", "food", "grill", "pork",
+    "chicken", "beef", "egg", "vegetable", "fruit", "vitamin", "mineral",
+    "diet", "weight", "meal", "recipe",
+}
+PRODUCT_DOC_TRIGGERS = {
+    "jeeves device", "air-gapped", "business model", "subscription", "demo",
+    "security", "encrypt", "open source",
+}
+
+
+def _fetch_lake_snippets(query, n=2):
+    """The lake, queried. A seam, so the gate can fake the lake and no row
+    of any test ever reads his documents."""
+    try:
+        snippets, _ = lake_utils.query_lake(query, n=n)
+    except Exception:
+        snippets = []
+    return snippets or []
+
+
+def _drop_product_doc(question, snippets):
+    """Product-documentation chunks are refused to food and health questions."""
+    low = (question or "").lower()
+    if not any(t in low for t in FOOD_HEALTH_TRIGGERS):
+        return snippets
+    joined = "\n".join(snippets).lower()
+    if any(t in joined for t in PRODUCT_DOC_TRIGGERS):
+        return []
+    return snippets
+
+
+def _quote_fallback(pieces):
+    """One retrieved piece, quoted verbatim, for the model-down path.
+
+    A quote, never a paraphrase: the 3B paraphrasing a quote is how a figure
+    drifts. The quoted line is a subset of the context by construction, so
+    the honesty figure rule holds without another pass. Section headers
+    carry no record and are skipped; the first content line is the quote.
+    """
+    for block in pieces or []:
+        for line in block.splitlines():
+            body = " ".join(line.split())
+            if not body or body.endswith(":"):
+                continue
+            return "From your records, sir: \u201c%s\u201d" % body[:220]
+    return None
+
+
 def _do_recall(text, topic=""):
     kinds = _kinds_for(text)
     entries = _wellness_entries()
@@ -288,23 +344,30 @@ def _do_recall(text, topic=""):
         ans = _answer_health(kinds, entries, text)
         if ans:
             return ans
+    pieces = []
     context = ""
     if kinds:
         shown = [(k, t) for k, t in entries if k in kinds][:3]
         if shown:
-            context += "Wellness records, newest first:\n" + "\n".join(
-                t for _, t in shown) + "\n\n"
+            block = "Wellness records, newest first:\n" + "\n".join(
+                t for _, t in shown)
+            pieces.append(block)
+            context += block + "\n\n"
     found_notes = notebook.recall(text, limit=3)
     if found_notes:
-        context += "Notes:\n" + "\n".join(
-            "%s: %s" % (n.get("t", ""), n.get("text", "")) for n in found_notes) + "\n\n"
-    if not kinds:
-        try:
-            snippets, _ = lake_utils.query_lake(text, n=2)
-        except Exception:
-            snippets = []
-        if snippets:
-            context += "Documents:\n" + "\n\n".join(snippets) + "\n\n"
+        block = "Notes:\n" + "\n".join(
+            "%s: %s" % (n.get("t", ""), n.get("text", "")) for n in found_notes)
+        pieces.append(block)
+        context += block + "\n\n"
+    # C15: the lake is queried for every recall question, two chunks, with
+    # the product-document filter. The old route retrieved the lake only on
+    # the default path, which starved the wellness-adjacent questions of
+    # their documents; the filter is what keeps the product pages out.
+    snippets = _drop_product_doc(text, _fetch_lake_snippets(text, n=2))
+    if snippets:
+        block = "Documents:\n" + "\n\n".join(snippets)
+        pieces.append(block)
+        context += block + "\n\n"
     if not context:
         return ("Nothing in your records on that yet, sir. Tell me to remember "
                 "it, and I will bring it back when you ask.")
@@ -320,6 +383,13 @@ def _do_recall(text, topic=""):
         {"role": "system", "content": _persona()},
         {"role": "system", "content": prompt},
     ], max_tokens=140, temperature=0.3)
+    # C15: when the model cannot answer, the records still do. He asked a
+    # question about his own things; "the model is down" is not an answer
+    # to it when the record was retrieved and sits right there.
+    if not reply or reply == MODEL_DOWN:
+        quoted = _quote_fallback(pieces)
+        if quoted:
+            return quoted
     # C23 and C22: the honesty pass on the recall reply. The records shown
     # are the measure, so an invented figure or a neighbouring dose is
     # refused rather than repeated, and the refusal carries no figure.
