@@ -111,10 +111,12 @@ check("an empty search query does not reach the web",
 _orig_ask = valet._ask
 _orig_entries = valet._wellness_entries
 _orig_lake = valet._fetch_lake_snippets
+_orig_convo = valet._conversation_pieces
 import core.notebook as _nb_for_valet
 _orig_nb_recall = _nb_for_valet.recall
 valet._ask = lambda messages, max_tokens=140, temperature=0.7: valet.MODEL_DOWN
 valet._wellness_entries = lambda: []
+valet._conversation_pieces = lambda text: []
 valet._fetch_lake_snippets = lambda query, n=2: [
     "Tony asked about the warehouse kit and was told the labels print at "
     "the pack station, two per crate."]
@@ -147,6 +149,7 @@ valet._web_results_for = _orig_web_results
 valet._ask = _orig_ask
 valet._wellness_entries = _orig_entries
 valet._fetch_lake_snippets = _orig_lake
+valet._conversation_pieces = _orig_convo
 _nb_for_valet.recall = _orig_nb_recall
 
 # --- the weight answer spells out pounds, so TTS does not say "el bees" -----

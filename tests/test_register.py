@@ -142,6 +142,7 @@ def _canned_post(url, json=None, *args, **kwargs):
             utterance = (json["messages"][-1].get("content") or "").strip().lower()
             if (utterance.startswith("what did i weigh")
                     or utterance.startswith("what did i tell tony")
+                    or utterance.startswith("what did i tell you")
                     or utterance.startswith("find me a good nootropic")):
                 return _ok('{"action": "recall", "kind": "", '
                            '"topic": "", "text": "", "query": ""}')
@@ -174,6 +175,14 @@ _FAKE_LAKE = {
 }
 _valet._fetch_lake_snippets = lambda query, n=2: [
     v for k, v in _FAKE_LAKE.items() if k in (query or "").lower()]
+
+# C17: the conversation memory is faked, so no row reads his exchanges.
+# Conditional on the utterance, the way the fake lake is, so no other row
+# is handed a piece that outranks its own context in the quote fallback.
+_valet._conversation_pieces = lambda text: (
+    ["A past conversation covered the Vortex odometer readings: the car "
+     "read 244,000 at the start of December."]
+    if "vortex odometer" in (text or "").lower() else [])
 
 # C16: the web is faked too, so the fallback row never sends a query out.
 _valet._web_results_for = lambda query: [
@@ -234,7 +243,7 @@ def check(name, ok, detail=""):
 
 KNOWN_DEAD = (
     "C4", "C12",
-    "C17", "C18", "C19", "C20",
+    "C18", "C19", "C20",
 )
 
 

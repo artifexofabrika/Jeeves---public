@@ -309,6 +309,15 @@ def _fetch_lake_snippets(query, n=2):
     return snippets or []
 
 
+def _conversation_pieces(text):
+    """What he told me in past conversations, searched. A seam, so the gate
+    fakes this too and no row reads his conversation memory."""
+    try:
+        return lake_utils.retrieve_conversation_context(text, n=1)
+    except Exception:
+        return []
+
+
 def _drop_product_doc(question, snippets):
     """Product-documentation chunks are refused to food and health questions."""
     low = (question or "").lower()
@@ -400,6 +409,15 @@ def _do_recall(text, topic=""):
     if found_notes:
         block = "Notes:\n" + "\n".join(
             "%s: %s" % (n.get("t", ""), n.get("text", "")) for n in found_notes)
+        pieces.append(block)
+        context += block + "\n\n"
+    # C17: what he told me in past conversations, retrieved for every
+    # recall question. These are exchanges, not documents; they travel
+    # under their own header so the model knows the difference.
+    convo = _conversation_pieces(text)
+    if convo:
+        block = ("From past conversations:\n"
+                 + "\n".join(str(x)[:300] for x in convo))
         pieces.append(block)
         context += block + "\n\n"
     # C15: the lake is queried for every recall question, two chunks, with
