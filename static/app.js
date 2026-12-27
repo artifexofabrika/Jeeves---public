@@ -161,12 +161,17 @@ var pressed = false;
 var chunks = [];
 var watcher = null;
 var AUTOSEND = true;      // one tap: you speak, you pause, it stops and sends
-var SILENCE_MS = 3000;    // a pause this long ends the recording. The owner asked for
-                          // three seconds on 2026-12-22. That reverses the 1400 compromise:
-                          // 2500 had read as the machine thinking before it had heard him,
-                          // and 1100 cut him off mid-thought.
-var RESUME_MS = 3000;     // after the spoken reply ends, this long before the microphone
-                          // reopens. He asked for three seconds here as well.
+// C28: how long a pause ends the recording, and how long after a reply the
+// microphone reopens, are the owner's to set on the settings page. The page
+// injects TIMING_DEFAULTS before this file loads; the numbers here are only
+// the fallback. The end-of-turn pause is NOT to be lowered in code: he asked
+// for three seconds on 2026-12-22 after 1100 cut him off mid-thought and
+// 1400 was a compromise. The rule is that the number is his, not the code's.
+var TIMING = window.TIMING_DEFAULTS || {};
+var SILENCE_MS = TIMING.silence_ms || 3000;
+// C29: dead air after the reply has finished, so shortening it costs nothing.
+// The end-of-turn pause above stays at 3000.
+var RESUME_MS = TIMING.resume_ms || 800;
 var SPEECH_RMS = 0.006;   // above this is voice, below is room; lowered after silence was misread
 var peakRms = 0;          // loudest moment of this recording, for the diagnostic
 var speechMs = 0;         // how much of it was above the threshold

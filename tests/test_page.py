@@ -19,6 +19,17 @@ checks = [
      and 'content="Jeeves"' not in page),
 ]
 
+js = open("static/app.js", encoding="utf-8").read()
+
+checks += [
+    ("the end-of-turn pause is the server's, not a constant",
+     "var SILENCE_MS = 3000" not in js),
+    ("the page injects the timing defaults", "<!--TIMING-->" in html),
+    ("the script reads the injected waits", "TIMING.silence_ms" in js
+     and "TIMING.resume_ms" in js),
+    ("the old three-second resume default is gone", "RESUME_MS = 3000" not in js),
+]
+
 bad = 0
 for name, ok in checks:
     print(("PASS " if ok else "FAIL ") + name)

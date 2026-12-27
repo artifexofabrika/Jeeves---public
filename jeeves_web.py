@@ -602,6 +602,16 @@ def index():
     html = html.replace("Jeeves", name)
     addr = (ident.get("user_address") or "sir").replace("<", "").replace(">", "")
     html = html.replace("Good day, sir.", f"Good day, {addr}.")
+    # C28: the microphone waits are server settings the page already loads.
+    # Injected before app.js, so the script reads them as it starts.
+    try:
+        from modules.settings.module import _voice
+        v = _voice()
+    except Exception:
+        v = {"silence_ms": 3000, "resume_ms": 800}
+    html = html.replace("<!--TIMING-->",
+                        "<script>window.TIMING_DEFAULTS = %s;</script>"
+                        % json.dumps(v))
     return render_template_string(html)
 
 

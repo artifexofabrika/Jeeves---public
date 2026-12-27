@@ -39,10 +39,17 @@ _PAGE = """<!DOCTYPE html>
     <input name="user_name" value="{{ s.user_name }}" placeholder="Randy">
     <label>What I call you</label>
     <input name="user_address" value="{{ s.user_address }}" placeholder="sir">
+    <label>Quiet before he stops listening (milliseconds)</label>
+    <input type="number" name="silence_ms" min="500" max="10000" step="100"
+           value="{{ v.silence_ms }}">
+    <label>Quiet after a reply before the microphone reopens (milliseconds)</label>
+    <input type="number" name="resume_ms" min="200" max="10000" step="100"
+           value="{{ v.resume_ms }}">
     <button type="submit">Save</button>
   </form>
   <div class="hint">Saved to <code>~/.jeeves/settings.json</code>, outside the repository.
-  Changes apply to the next reply. <a href="/">Back to the chat</a></div>
+  Identity changes apply to the next reply; the microphone waits apply on the next
+  page load. <a href="/">Back to the chat</a></div>
 </div>
 <div class="card">
   <h1>Password</h1>
@@ -116,6 +123,67 @@ def save_identity(values):
     tmp = SETTINGS_PATH + ".tmp"
     with open(tmp, "w") as f:
         json.dump(current, f, indent=2)
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, SETTINGS_PATH)
+    return current
+
+
+# --- the microphone waits, the owner's to set (C28, C29) ----------------------
+
+VOICE_DEFAULTS = {"silence_ms": 3000, "resume_ms": 800}
+VOICE_MIN = {"silence_ms": 500, "resume_ms": 200}
+VOICE_MAX = 10000
+
+
+def _voice():
+    """The two microphone waits, from the settings file, defaults honoured.
+
+    silence_ms is how long a pause ends the recording: the owner asked for
+    three seconds on 22 December after 1100 cut him off mid-thought and
+    1400 was a compromise. resume_ms is the dead air after a reply before
+    the microphone reopens, which costs nothing to shorten. Both are his
+    to set on the settings page; neither is to be changed in code.
+    """
+    values = dict(VOICE_DEFAULTS)
+    try:
+        with open(SETTINGS_PATH) as f:
+            stored = json.load(f)
+        voice = stored.get("voice") or {}
+        for key in values:
+            raw = voice.get(key)
+            try:
+                n = int(raw)
+            except (TypeError, ValueError):
+                continue
+            if VOICE_MIN[key] <= n <= VOICE_MAX:
+                values[key] = n
+    except (OSError, ValueError):
+        pass
+    return values
+
+
+def save_voice(values):
+    """Merge the two waits into the settings file, clamped, never clobbering
+    the identity fields the same file holds."""
+    current = _voice()
+    for key in current:
+        try:
+            n = int(str(values.get(key, "")).strip())
+        except (TypeError, ValueError):
+            continue
+        if VOICE_MIN[key] <= n <= VOICE_MAX:
+            current[key] = n
+    try:
+        with open(SETTINGS_PATH) as f:
+            stored = json.load(f)
+    except (OSError, ValueError):
+        stored = {}
+    if not isinstance(stored, dict):
+        stored = {}
+    stored["voice"] = current
+    tmp = SETTINGS_PATH + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(stored, f, indent=2)
     os.chmod(tmp, 0o600)
     os.replace(tmp, SETTINGS_PATH)
     return current
@@ -221,9 +289,14 @@ class Settings(Module):
                     "user_name": request.form.get("user_name", ""),
                     "user_address": request.form.get("user_address", ""),
                 })
-                return redirect("/settings")
+                save_voice({
+                    "silence_ms": request.form.get("silence_ms", ""),
+                    "resume_ms": request.form.get("resume_ms", ""),
+                })
+                return redirect("/settings?msg=Saved.")
             from flask import render_template_string
-            return render_template_string(_PAGE, s=identity(), b=backup_status(),
+            return render_template_string(_PAGE, s=identity(), v=_voice(),
+                                          b=backup_status(),
                                           msg=request.args.get("msg", ""))
 
         @bp.route("/settings/password", methods=["POST"])
