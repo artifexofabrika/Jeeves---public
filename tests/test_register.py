@@ -140,10 +140,16 @@ def _canned_post(url, json=None, *args, **kwargs):
             # cannot touch any other request; the executors' prompts carry
             # no response_format and no dispatcher schema at all.
             utterance = (json["messages"][-1].get("content") or "").strip().lower()
+            if utterance.startswith("what supplement rules"):
+                # A question about the valet's own rules is ask_self, the
+                # path where C20's standing context will be offered.
+                return _ok('{"action": "ask_self", "kind": "", '
+                           '"topic": "", "text": "", "query": ""}')
             if (utterance.startswith("what did i weigh")
                     or utterance.startswith("what did i tell tony")
                     or utterance.startswith("what did i tell you")
                     or utterance.startswith("what did we discuss")
+                    or utterance.startswith("what do you know about my")
                     or utterance.startswith("find me a good nootropic")):
                 return _ok('{"action": "recall", "kind": "", '
                            '"topic": "", "text": "", "query": ""}')
@@ -176,6 +182,12 @@ _FAKE_LAKE = {
 }
 _valet._fetch_lake_snippets = lambda query, n=2: [
     v for k, v in _FAKE_LAKE.items() if k in (query or "").lower()]
+
+# C19: the graph is faked, so no row reads his personal file. Conditional,
+# the way the lake and the conversation seams are.
+_valet._graph_context = lambda text: (
+    "Supplement routine: creatine daily, rhodiola in the mornings."
+    if "supplement routine" in (text or "").lower() else "")
 
 # C17: the conversation memory is faked, so no row reads his exchanges.
 # Conditional on the utterance, the way the fake lake is, so no other row
@@ -244,7 +256,7 @@ def check(name, ok, detail=""):
 
 KNOWN_DEAD = (
     "C4", "C12",
-    "C19", "C20",
+    "C20",
 )
 
 

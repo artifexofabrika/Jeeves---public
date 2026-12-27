@@ -23,6 +23,7 @@ from core import grounding
 from core import honesty
 from core import notebook
 import lake_utils
+import personal_graph
 import web_search
 
 LLM_URL = config.LLM_URL
@@ -318,6 +319,31 @@ def _conversation_pieces(text):
         return []
 
 
+# --- C19: the personal knowledge graph, on personal questions only ------------
+
+PERSONAL_KEYWORDS = ('know about me', 'my', 'i am', 'medication', 'project',
+                     'mood', 'feeling', 'accomplish', 'live in', 'moved',
+                     'career', 'health', 'weight', 'knee', 'diet', 'coffee',
+                     'philosophy', 'wife', 'broke up', 'girlfriend', 'deadline',
+                     'supplement')
+
+
+def _is_personal(text):
+    low = (text or "").lower()
+    return any(kw in low for kw in PERSONAL_KEYWORDS)
+
+
+def _graph_context(text):
+    """The graph summary on a personal question, empty otherwise. A seam,
+    so the gate fakes the graph and no row reads his personal file."""
+    if not _is_personal(text):
+        return ""
+    try:
+        return (personal_graph.graph_summary() or "").strip()
+    except Exception:
+        return ""
+
+
 def _summarise_exchange(text, reply):
     """C18: one sentence about the exchange, written back to the lake.
 
@@ -405,13 +431,16 @@ def _quote_fallback(pieces):
     never read as one of his records.
     """
     for block in pieces or []:
-        label = "From your records, sir"
+        head = block.splitlines()[0].strip().lower() if block else ""
+        if head.startswith("from the web"):
+            label = "From the web, not your records, sir"
+        elif head.startswith("about him"):
+            label = "From your personal knowledge graph, sir"
+        else:
+            label = "From your records, sir"
         first = ""
         for line in block.splitlines():
             body = " ".join(line.split())
-            if body.lower().startswith("from the web"):
-                label = "From the web, not your records, sir"
-                continue
             if not body or body.endswith(":"):
                 continue
             if body.startswith("- "):
@@ -443,6 +472,14 @@ def _do_recall(text, topic=""):
     if found_notes:
         block = "Notes:\n" + "\n".join(
             "%s: %s" % (n.get("t", ""), n.get("text", "")) for n in found_notes)
+        pieces.append(block)
+        context += block + "\n\n"
+    # C19: the personal knowledge graph, offered only on a personal
+    # question. It is standing knowledge about him, not a record of the
+    # day, and it travels under its own header.
+    graph = _graph_context(text)
+    if graph:
+        block = "About him (from the personal knowledge graph):\n" + graph
         pieces.append(block)
         context += block + "\n\n"
     # C17: what he told me in past conversations, retrieved for every

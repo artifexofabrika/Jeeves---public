@@ -187,6 +187,33 @@ valet._fetch_lake_snippets = _orig_lake
 valet._conversation_pieces = _orig_convo
 _nb_for_valet.recall = _orig_nb_recall
 
+# --- C19: the graph is offered on a personal question, never otherwise -------
+_orig_graph = valet._graph_context
+_fired = []
+valet._graph_context = lambda text: (
+    (_fired.append(text) or
+     "Supplement routine: creatine daily, rhodiola in the mornings.")
+    if valet._is_personal(text) else "")
+valet._ask = lambda messages, max_tokens=140, temperature=0.7: (
+    "From the personal knowledge graph: creatine daily, rhodiola mornings.")
+valet._wellness_entries = lambda: []
+valet._conversation_pieces = lambda text: []
+valet._fetch_lake_snippets = lambda query, n=2: []
+_nb_for_valet.recall = lambda query, limit=5: []
+r = valet._do_recall("What do you know about my supplement routine?")
+check("the personal graph is offered on a personal question",
+      "graph" in r.lower() and bool(_fired), r)
+_fired.clear()
+valet._do_recall("What did I tell Tony about the warehouse kit?")
+check("the graph is not offered on a question about his records",
+      not _fired, _fired)
+valet._graph_context = _orig_graph
+valet._ask = _orig_ask
+valet._wellness_entries = _orig_entries
+valet._fetch_lake_snippets = _orig_lake
+valet._conversation_pieces = _orig_convo
+_nb_for_valet.recall = _orig_nb_recall
+
 # --- the weight answer spells out pounds, so TTS does not say "el bees" -----
 ans = valet._answer_health({"weight"}, [("weight", "2026-12-21 11:19: weight 237.4 pounds")], "what is my weight")
 check("the weight answer spells out pounds", "pounds" in ans and "lb" not in ans, ans)
