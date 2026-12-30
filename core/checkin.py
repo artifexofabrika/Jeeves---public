@@ -1,9 +1,11 @@
 """The morning check-in: the day's supplements, and what is still outstanding.
 
-Two jobs. On the first exchange of the day the valet reads the schedule and
-greets him with the list plus yesterday's notes. On "have I missed anything?"
-it compares what he has logged today against the schedule and names what is
-left.
+Two jobs. On the first exchange of the day the valet says one short line,
+the ruling of 30 December: a greeting, not an inventory. On "have I missed
+anything?" it compares what he has logged today against the schedule and
+names what is left, so the list answers the question instead of opening
+the day. Yesterday's notes stay in the notebook; the greeting no longer
+reads them.
 
 The schedule is his own health data, so it lives off the repo at
 ~/.jeeves/schedule.json. The greeting fires once a day, tracked in
@@ -20,6 +22,9 @@ DEFAULT_STATE = os.path.join(os.path.expanduser("~"), ".jeeves", "checkin-state.
 DEFAULT_NOTEBOOK = os.path.join(os.path.expanduser("~"), ".jeeves", "notebook.jsonl")
 
 WEEKDAY_KEYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+
+GREETING_LINE = ("Good morning, sir. Everything is on track. "
+                 "What can I do for you today?")
 
 
 def load_schedule(path=DEFAULT_SCHEDULE):
@@ -90,7 +95,12 @@ def missed(items, texts, day=None):
 
 
 def yesterday_notes(day, path=DEFAULT_NOTEBOOK, limit=3):
-    """Notes written the day before, oldest first, capped."""
+    """Notes written the day before, oldest first, capped.
+
+    The greeting no longer reads these, so nothing calls this today. The
+    reader stays because it is the one date-based view of the notebook; the
+    day a question path wants yesterday's notes, this is what serves them.
+    """
     prev = (day - datetime.timedelta(days=1)).isoformat()
     out = []
     try:
@@ -110,17 +120,14 @@ def yesterday_notes(day, path=DEFAULT_NOTEBOOK, limit=3):
     return out[-limit:]
 
 
-def greeting(items, day=None, notes=None):
-    """The first words of the day: the list, then yesterday's notes."""
-    day = day or datetime.date.today()
-    due = due_on(items, day)
-    if not due:
-        head = "Good morning. Nothing is on today's list, sir."
-    else:
-        head = "Good morning. Today: %s." % "; ".join(_spoken(it) for it in due)
-    if notes:
-        head += " Notes from yesterday: %s." % "; ".join(notes)
-    return head
+def greeting():
+    """The first words of the day: one short line, nothing else.
+
+    The owner's ruling, 30 December: the greeting is this line and nothing
+    else. No list of due items, no notes. The list is not lost; missed()
+    answers "have I missed anything?" from the same schedule.
+    """
+    return GREETING_LINE
 
 
 def _state(path):
@@ -132,7 +139,7 @@ def _state(path):
 
 
 def greeting_if_first(day=None, schedule_path=DEFAULT_SCHEDULE,
-                      state_path=DEFAULT_STATE, notebook_path=DEFAULT_NOTEBOOK):
+                      state_path=DEFAULT_STATE):
     """The greeting once per day, or None.
 
     The state is written only on a real greeting, so a missing schedule does
@@ -145,7 +152,7 @@ def greeting_if_first(day=None, schedule_path=DEFAULT_SCHEDULE,
     items = load_schedule(schedule_path)
     if not items:
         return None
-    text = greeting(items, day=day, notes=yesterday_notes(day, path=notebook_path))
+    text = greeting()
     try:
         d = os.path.dirname(state_path)
         if d:

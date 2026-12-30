@@ -1,4 +1,4 @@
-"""The morning check-in: the day's list, what is still outstanding, once a day.
+"""The morning check-in: the short greeting, the outstanding list, once a day.
 
 Everything here runs against scratch files, so the gate never touches his real
 schedule or his real check-in state.
@@ -60,18 +60,26 @@ nb = os.path.join(tmp, "notebook.jsonl")
 with open(nb, "w", encoding="utf-8") as fh:
     fh.write(json.dumps({"t": "2026-12-21 09:00:00", "text": "call the mechanic", "tag": ""}) + "\n")
 
-g1 = checkin.greeting_if_first(day=tue, schedule_path=sched, state_path=state, notebook_path=nb)
-g2 = checkin.greeting_if_first(day=tue, schedule_path=sched, state_path=state, notebook_path=nb)
+yn = checkin.yesterday_notes(datetime.date(2026, 12, 22), path=nb)
+check("yesterday's notes are still readable by date",
+      yn == ["call the mechanic"], yn)
+
+g1 = checkin.greeting_if_first(day=tue, schedule_path=sched, state_path=state)
+g2 = checkin.greeting_if_first(day=tue, schedule_path=sched, state_path=state)
 check("the greeting fires once a day", bool(g1) and g2 is None, (g1, g2))
-check("the greeting carries the list and yesterday's notes",
-      bool(g1) and "creatine" in g1 and "call the mechanic" in g1, g1)
-check("the greeting leaves D3 off a Tuesday", bool(g1) and "vitamin D3" not in g1, g1)
-g3 = checkin.greeting_if_first(day=wed, schedule_path=sched, state_path=state, notebook_path=nb)
-check("a new day greets again, D3 included", bool(g3) and "vitamin D3" in g3, g3)
+check("the greeting is the one short line",
+      g1 == "Good morning, sir. Everything is on track. What can I do for you today?", g1)
+check("the greeting carries no item names",
+      not any(name in g1 for name in
+              ("creatine", "ALCAR", "vitamin D3", "L-theanine")), g1)
+check("the greeting carries no yesterday's notes", "mechanic" not in g1, g1)
+g3 = checkin.greeting_if_first(day=wed, schedule_path=sched, state_path=state)
+check("a new day greets again, the same line",
+      bool(g3) and g3 == g1, g3)
 
 state2 = os.path.join(tmp, "state2.json")
 g4 = checkin.greeting_if_first(day=tue, schedule_path=os.path.join(tmp, "absent.json"),
-                               state_path=state2, notebook_path=nb)
+                               state_path=state2)
 check("no schedule means no greeting", g4 is None, g4)
 check("no schedule does not consume the day", not os.path.exists(state2), None)
 
