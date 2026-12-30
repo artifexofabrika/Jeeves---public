@@ -285,13 +285,17 @@ valet._do_ask_self("What can you do?")
 check("ask_self carries the voice line",
       any(valet.VOICE_LINE[:40] in s for s in _voiced["systems"]),
       _voiced["systems"])
-_prompt_seen = {}
 _orig_manual = valet._manual_lookup
+_orig_web_voice = valet._web_results_for
+valet._web_results_for = lambda query: []
+valet._summarise_exchange = lambda *a, **k: None
 valet._do_recall("What did I tell Tony about the warehouse kit?")
 check("recall carries the voice line",
       any(valet.VOICE_LINE[:40] in s for s in _voiced["systems"]),
       _voiced["systems"])
 valet._ask = _orig_ask
+valet._summarise_exchange = _orig_summ
+valet._web_results_for = _orig_web_voice
 valet._wellness_entries = _orig_entries
 valet._fetch_lake_snippets = _orig_lake
 valet._standing_context = _orig_standing
