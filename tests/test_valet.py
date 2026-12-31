@@ -24,7 +24,7 @@ def check(name, ok, detail=""):
 tmp = tempfile.mkdtemp()
 notes_path = os.path.join(tmp, "notebook.jsonl")
 r = valet.handle_utterance(
-    "Please make a note that the A3 was printed for Herman Miller, not for Vortex.",
+    "Please make a note that the A3 was printed for Herman Miller, not for Northwind.",
     notes_path=notes_path)
 with open(notes_path, encoding="utf-8") as fh:
     notes_text = fh.read()

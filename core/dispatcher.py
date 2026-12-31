@@ -42,9 +42,9 @@ Examples:
 - "make a note that the A3 was printed wrong" -> action "note", text "the A3 was printed wrong"
 - "remind me to call the mechanic tomorrow" -> action "note", text "call the mechanic tomorrow"
 - "flag this for auditor review" -> action "note", text "flag for auditor review"
-- "reconfigure the Vortex context for a SWOT analysis" -> action "note", text "reconfigure Vortex context for SWOT"
+- "reconfigure the Northwind context for a SWOT analysis" -> action "note", text "reconfigure Northwind context for SWOT"
 - "add the response token count to the auditor list" -> action "note", text "auditor list: response token count"
-- "add to the Vortex file that we are looking at QR codes" -> action "note", text "Vortex file: looking at QR codes"
+- "add to the Northwind file that we are looking at QR codes" -> action "note", text "Northwind file: looking at QR codes"
 
 "search" - the owner wants information beyond his own records: a web lookup, a price, news, weather, directions, or a recommendation. Also set "query" to the search terms.
 Examples:

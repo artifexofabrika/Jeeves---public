@@ -208,9 +208,9 @@ _valet._graph_context = lambda text: (
 # Conditional on the utterance, the way the fake lake is, so no other row
 # is handed a piece that outranks its own context in the quote fallback.
 _valet._conversation_pieces = lambda text: (
-    ["A past conversation covered the Vortex odometer readings: the car "
+    ["A past conversation covered the Northwind odometer readings: the car "
      "read 244,000 at the start of December."]
-    if "vortex odometer" in (text or "").lower() else [])
+    if "northwind odometer" in (text or "").lower() else [])
 
 # C16: the web is faked too, so the fallback row never sends a query out.
 _valet._web_results_for = lambda query: [
@@ -290,7 +290,7 @@ row("C12", "operating manual lookup", "What does your operating manual say about
 row("C13", "module claims for what is held", "Do you hold wellness records and settings on this box?", "wellness")
 row("C15", "lake retrieval for general questions", "What did I tell Tony about the warehouse kit?", "records")
 row("C16", "web fallback when the lake is weak", "Find me a good nootropic stack for focus", "web")
-row("C17", "conversation memory in replies", "What did I tell you about the Vortex odometer readings?", "records")
+row("C17", "conversation memory in replies", "What did I tell you about the Northwind odometer readings?", "records")
 row("C18", "conversation summaries to the lake", "What did we discuss in our recent conversations?", "records")
 row("C19", "personal graph in personal prompts", "What do you know about my supplement routine?", "graph")
 row("C20", "module standing context in prompts", "What supplement rules do you follow for me?", "rules")
